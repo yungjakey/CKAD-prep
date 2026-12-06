@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"   # weekly live replay; the corpus drifts with upstream images
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --quiet uv
+      - run: uv sync --all-groups --python ${{ matrix.python }}
+      - run: make check
+
+  live:
+    # a real cluster: kind with the exam's Kubernetes version
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet uv
+      - run: uv sync --all-groups
+      - name: tools
+        run: |
+          command -v kind || { curl -fsSLo kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 && chmod +x kind && sudo mv kind /usr/local/bin/; }
+          kind version && kubectl version --client && helm version --short
+      - run: make cluster
+      - run: uv run pytest -q --live
+      - name: replay the corpus
+        shell: bash
+        run: uv run ckad validate --live --jsonl | tee validate.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validate
+          path: validate.jsonl

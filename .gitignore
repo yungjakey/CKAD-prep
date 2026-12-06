@@ -1,0 +1,20 @@
+.venv/
+.ruff_cache/
+__pycache__/
+*.pyc
+dist/
+build/
+*.egg-info/
+simulations/
+
+# manifests an exercise wrote into the cwd (pre-workdir runs)
+/pod*.yaml
+/deploy*.yaml
+/chart-test/
+validate.log
+
+# outputs of tests that predate per-exercise workdirs
+/out.json
+/seen.txt
+/corpus.json
+/.demo.cast

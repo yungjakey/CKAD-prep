@@ -1,0 +1,58 @@
+[project]
+name = "ckad-prep"
+version = "0.2.0"
+license = "MIT"
+description = "CKAD exam preparator - practice on kind, with a drivable testing framework"
+requires-python = ">=3.10"
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+ckad = "ckad.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+artifacts = ["src/ckad/exercises/**", "src/ckad/docs.yaml"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ckad"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.4",
+    "pytest>=8.0",
+    "mypy>=2.4.1",
+    "types-pyyaml>=6.0.12.20261122",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "live: needs a reachable Kubernetes cluster (run with --live)",
+    "slow: takes more than a few seconds",
+]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.10"
+strict = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_return_any = true
+
+[tool.ruff]
+line-length = 110
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
