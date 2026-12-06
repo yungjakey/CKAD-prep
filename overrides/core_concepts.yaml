@@ -1,0 +1,207 @@
+# Hand-written corrections for core_concepts.
+
+core_concepts-14:
+  scoreable: true
+  task: >-
+    Execute 'hostname' inside the 'nginx' pod (non-interactively) and write the
+    output to hostname.txt in this directory
+  setup:
+    - kubectl run nginx --image=nginx --restart=Never
+    - kubectl wait --for=condition=Ready pod/nginx --timeout=120s
+  solution:
+    - kubectl exec nginx -- hostname > hostname.txt
+  verify:
+    - cmd: test -s hostname.txt
+    - cmd: test "$(tr -d '[:space:]' < hostname.txt)" = "nginx"
+  cleanup:
+    - kubectl delete po nginx --ignore-not-found
+    - rm -f hostname.txt
+
+core_concepts-00:
+  setup:
+    - kubectl delete ns mynamespace --ignore-not-found --wait=true --timeout=60s
+  cleanup:
+    - kubectl delete ns mynamespace --ignore-not-found --wait=false
+    - kubectl delete po nginx -n mynamespace --ignore-not-found
+
+core_concepts-01:
+  # continues from the previous exercise, which created the namespace
+  setup:
+    - kubectl delete ns mynamespace --ignore-not-found --wait=true --timeout=60s
+    - kubectl create ns mynamespace
+  solution:
+    - kubectl run nginx --image=nginx --restart=Never --dry-run=client -n mynamespace -o yaml > pod.yaml
+    - kubectl create -f pod.yaml -n mynamespace
+  verify:
+    - cmd: kubectl get po nginx -n mynamespace -o jsonpath='{.status.phase}'
+      matches: Running|Succeeded
+      timeout: 90
+  cleanup:
+    - kubectl delete ns mynamespace --ignore-not-found --wait=false
+
+core_concepts-16:
+  scoreable: true
+  task: >-
+    Create a busybox pod that runs 'echo hello world', is deleted automatically
+    once it completes, and write its output to hello.txt in this directory
+  solution:
+    - kubectl run busybox --image=busybox --rm --restart=Never -i -- /bin/sh -c 'echo hello world' > hello.txt
+  verify:
+    - cmd: test -s hello.txt
+    - cmd: grep -q "hello world" hello.txt
+    # --rm removes the pod when it exits, so nothing must be left behind
+    - cmd: kubectl get po busybox -o name
+      rc: 1
+  cleanup:
+    - kubectl delete po busybox --ignore-not-found
+    - rm -f hello.txt
+
+core_concepts-03:
+  task: Create a busybox pod using YAML that runs the command "env", and see its output
+  solution:
+    - kubectl run busybox --image=busybox --restart=Never --dry-run=client -o yaml --command -- env > pod.yaml
+    - kubectl create -f pod.yaml
+    - kubectl logs busybox
+  verify:
+    - cmd: kubectl get po busybox -o jsonpath='{.spec.containers[0].command[0]}'
+      equals: env
+    - cmd: kubectl get po busybox -o jsonpath='{.status.phase}'
+      matches: Running|Succeeded
+      timeout: 90
+    - cmd: kubectl logs busybox
+      contains: PATH=
+      timeout: 90
+  cleanup:
+    - kubectl delete po busybox --ignore-not-found
+    - rm -f pod.yaml
+
+core_concepts-05:
+  # the checks read rq.yaml, so the task has to name it
+  task: "Create the YAML for a new ResourceQuota called 'myrq' with hard limits of 1 CPU, 1G memory and 2 pods without creating it. Save it as rq.yaml in this directory."
+  # "without creating it" -- the YAML is the deliverable
+  solution:
+    - kubectl create quota myrq --hard=cpu=1,memory=1G,pods=2 --dry-run=client -o yaml > rq.yaml
+  verify:
+    - cmd: >-
+        grep -E 'cpu: *"?1"?' rq.yaml
+    - cmd: >-
+        grep -E 'memory: *"?1G"?' rq.yaml
+    - cmd: >-
+        grep -E 'pods: *"?2"?' rq.yaml
+    - cmd: kubectl get quota myrq -o name
+      rc: 1
+  cleanup:
+    - rm -f rq.yaml
+
+core_concepts-08:
+  setup:
+    - kubectl run nginx --image=nginx --restart=Never
+    - kubectl wait --for=condition=Ready pod/nginx --timeout=120s
+  solution:
+    - kubectl set image pod/nginx nginx=nginx:1.24.0
+  verify:
+    - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].image}'
+      equals: nginx:1.24.0
+      timeout: 60
+  cleanup:
+    - kubectl delete po nginx --ignore-not-found
+
+core_concepts-09:
+  task: >-
+    Get the nginx pod's IP and use a temporary busybox pod to wget its '/'
+  setup:
+    - kubectl run nginx --image=nginx --restart=Never
+    - kubectl wait --for=condition=Ready pod/nginx --timeout=120s
+  solution:
+    - >-
+      IP=$(kubectl get po nginx -o jsonpath='{.status.podIP}');
+      kubectl run busybox --image=busybox --restart=Never -- /bin/sh -c "wget -O- $IP > /tmp/out"
+    - kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/busybox --timeout=120s
+  verify:
+    - cmd: kubectl get po nginx -o jsonpath='{.status.podIP}'
+      not_empty: true
+      timeout: 60
+    - cmd: kubectl get po busybox -o jsonpath='{.status.phase}'
+      equals: Succeeded
+      timeout: 120
+  cleanup:
+    - kubectl delete po nginx busybox --ignore-not-found
+
+core_concepts-10:
+  scoreable: true
+  task: Write the YAML of the 'nginx' pod to nginx.yaml in this directory
+  setup:
+    - kubectl run nginx --image=nginx --restart=Never
+  solution:
+    - kubectl get po nginx -o yaml > nginx.yaml
+  verify:
+    - cmd: test -s nginx.yaml
+    - cmd: 'grep -q "kind: Pod" nginx.yaml'
+    - cmd: 'grep -q "name: nginx" nginx.yaml'
+  cleanup:
+    - kubectl delete po nginx --ignore-not-found
+    - rm -f nginx.yaml
+
+core_concepts-11:
+  scoreable: true
+  task: >-
+    Get detailed information about the 'nginx' pod (as shown by describe) and
+    write it to nginx-describe.txt in this directory
+  setup:
+    - kubectl run nginx --image=nginx --restart=Never
+  solution:
+    - kubectl describe po nginx > nginx-describe.txt
+  verify:
+    - cmd: test -s nginx-describe.txt
+    - cmd: 'grep -q "Name:.*nginx" nginx-describe.txt'
+    - cmd: 'grep -q "Events:" nginx-describe.txt'
+  cleanup:
+    - kubectl delete po nginx --ignore-not-found
+    - rm -f nginx-describe.txt
+
+core_concepts-12:
+  scoreable: true
+  task: Get the logs of the 'nginx' pod and write them to nginx.log in this directory
+  setup:
+    - kubectl run nginx --image=nginx --restart=Never
+    - kubectl wait --for=condition=Ready pod/nginx --timeout=120s
+  solution:
+    - kubectl logs nginx > nginx.log
+  verify:
+    - cmd: test -s nginx.log
+    - cmd: test "$(kubectl logs nginx)" = "$(cat nginx.log)"
+  cleanup:
+    - kubectl delete po nginx --ignore-not-found
+    - rm -f nginx.log
+
+core_concepts-13:
+  scoreable: true
+  task: >-
+    Get the logs of the previous instance of the 'nginx' pod (which has crashed
+    and restarted) and write them to previous.log in this directory
+  setup:
+    - kubectl run nginx --image=busybox --restart=Always -- /bin/sh -c 'echo "previous-instance-log"; sleep 1; exit 1'
+    - >-
+      for i in $(seq 1 30); do kubectl logs nginx -p 2>/dev/null | grep -q previous-instance-log && break; sleep 2; done
+  solution:
+    - kubectl logs nginx -p > previous.log
+  verify:
+    - cmd: test -s previous.log
+    - cmd: grep -q "previous-instance-log" previous.log
+  cleanup:
+    - kubectl delete po nginx --ignore-not-found
+    - rm -f previous.log
+
+core_concepts-06:
+  scoreable: true
+  task: >-
+    Write the names of all pods across all namespaces to pods.txt in this
+    directory (one per line)
+  setup: []
+  solution:
+    - kubectl get po -A --no-headers | awk '{print $2}' > pods.txt
+  verify:
+    - cmd: test -s pods.txt
+    - cmd: test "$(kubectl get po -A --no-headers | awk '{print $2}' | sort)" = "$(sort pods.txt)"
+  cleanup:
+    - rm -f pods.txt

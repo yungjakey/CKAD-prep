@@ -1,0 +1,34 @@
+# Hand-written corrections for multi_container_pods.
+
+multi_container_pods-00:
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: busybox
+      spec:
+        containers:
+          - name: busybox
+            image: busybox
+            command: ["/bin/sh", "-c", "echo hello; sleep 3600"]
+          - name: busybox2
+            image: busybox
+            command: ["/bin/sh", "-c", "echo hello; sleep 3600"]
+      EOF
+    - kubectl wait --for=condition=Ready pod/busybox --timeout=120s
+    - kubectl exec busybox -c busybox2 -- ls
+  verify:
+    - cmd: kubectl get po busybox -o jsonpath='{.spec.containers[*].name}'
+      contains: busybox2
+    - cmd: kubectl get po busybox -o jsonpath='{.spec.containers[*].image}'
+      equals: busybox busybox
+    - cmd: kubectl get po busybox -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl exec busybox -c busybox2 -- ls /
+      not_empty: true
+      timeout: 120
+  cleanup:
+    - kubectl delete po busybox --ignore-not-found

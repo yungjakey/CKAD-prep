@@ -1,0 +1,354 @@
+configuration-00:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+configuration-02:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+configuration-03:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+configuration-04:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+configuration-05:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+configuration-06:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+configuration-07:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+configuration-08:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+configuration-09:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+configuration-10:
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+configuration-11:
+  - https://kubernetes.io/docs/concepts/policy/limit-range/
+configuration-12:
+  - https://kubernetes.io/docs/concepts/policy/limit-range/
+configuration-13:
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+configuration-14:
+  - https://kubernetes.io/docs/concepts/policy/resource-quotas/
+configuration-15:
+  - https://kubernetes.io/docs/concepts/policy/resource-quotas/
+configuration-16:
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+configuration-17:
+  - https://kubernetes.io/docs/concepts/configuration/secret/
+configuration-18:
+  - https://kubernetes.io/docs/concepts/configuration/secret/
+configuration-20:
+  - https://kubernetes.io/docs/concepts/configuration/secret/
+configuration-22:
+  - https://kubernetes.io/docs/concepts/configuration/secret/
+configuration-23:
+  - https://kubernetes.io/docs/concepts/configuration/secret/
+configuration-24:
+  - https://kubernetes.io/docs/concepts/configuration/secret/
+configuration-25:
+  - https://kubernetes.io/docs/concepts/configuration/secret/
+configuration-26:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/
+configuration-27:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/
+configuration-28:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/
+configuration-29:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/
+configuration-g00:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+configuration-s00:
+  - https://kubernetes.io/docs/reference/access-authn-authz/rbac/
+configuration-s01:
+  - https://kubernetes.io/docs/reference/access-authn-authz/rbac/
+configuration-s02:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+configuration-s03:
+  - https://kubernetes.io/docs/concepts/security/pod-security-standards/
+configuration-s04:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/
+configuration-s05:
+  - https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/
+core_concepts-00:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/
+core_concepts-01:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-02:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-03:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-05:
+  - https://kubernetes.io/docs/concepts/policy/resource-quotas/
+core_concepts-06:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-07:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+core_concepts-08:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-09:
+  - https://kubernetes.io/docs/concepts/workloads/pods/
+core_concepts-10:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-11:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-12:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-13:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-14:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-15:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+core_concepts-16:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+crd-01:
+  - https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/
+crd-02:
+  - https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/
+crd-03:
+  - https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/
+helm-00:
+  - https://helm.sh/docs/helm/helm_create/
+helm-01:
+  - https://helm.sh/docs/helm/helm_install/
+helm-02:
+  - https://helm.sh/docs/helm/helm_list/
+helm-03:
+  - https://helm.sh/docs/helm/helm_uninstall/
+helm-04:
+  - https://helm.sh/docs/helm/helm_upgrade/
+helm-05:
+  - https://helm.sh/docs/helm/helm_repo_list/
+helm-06:
+  - https://helm.sh/docs/helm/helm_pull/
+helm-07:
+  - https://helm.sh/docs/helm/helm_repo_add/
+helm-08:
+  - https://helm.sh/docs/helm/helm_show_values/
+helm-09:
+  - https://helm.sh/docs/helm/helm_install/
+helm-b00:
+  - https://helm.sh/docs/helm/helm_rollback/
+  - https://helm.sh/docs/helm/helm_install/
+kustomize-a00:
+  - https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/
+kustomize-a01:
+  - https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/
+kustomize-a02:
+  - https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/
+kustomize-a03:
+  - https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/
+multi_container_pods-00:
+  - https://kubernetes.io/docs/concepts/workloads/pods/
+multi_container_pods-g00:
+  - https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/
+  - https://kubernetes.io/docs/concepts/workloads/pods/init-containers/
+multi_container_pods-a00:
+  - https://kubernetes.io/docs/concepts/workloads/pods/init-containers/
+multi_container_pods-a01:
+  - https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/
+multi_container_pods-a02:
+  - https://kubernetes.io/docs/concepts/workloads/pods/init-containers/
+multi_container_pods-a03:
+  - https://kubernetes.io/docs/concepts/workloads/pods/
+multi_container_pods-a04:
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+multi_container_pods-a05:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+observability-00:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+observability-03:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+observability-04:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+observability-05:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+observability-06:
+  - https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/
+observability-07:
+  - https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-usage-monitoring/
+observability-d00:
+  - https://kubernetes.io/docs/concepts/services-networking/ingress/
+  - https://kubernetes.io/docs/reference/using-api/deprecation-guide/
+observability-d01:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/
+  - https://kubernetes.io/docs/reference/using-api/deprecation-guide/
+observability-d02:
+  - https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
+  - https://kubernetes.io/docs/reference/using-api/deprecation-guide/
+observability-d03:
+  - https://kubernetes.io/docs/reference/using-api/deprecation-guide/
+observability-d04:
+  - https://kubernetes.io/docs/tasks/run-application/configure-pdb/
+observability-g00:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+observability-a00:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+observability-a01:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+observability-a02:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+observability-a03:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+observability-a04:
+  - https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/
+observability-a05:
+  - https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/
+observability-a06:
+  - https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/
+pod_design-00:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+pod_design-01:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+pod_design-02:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+pod_design-04:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+pod_design-05:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+pod_design-06:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+pod_design-07:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
+pod_design-08:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+pod_design-09:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
+pod_design-11:
+  - https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
+pod_design-12:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+pod_design-13:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/assign-pods-nodes/
+pod_design-14:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/assign-pods-nodes/
+pod_design-15:
+  - https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/
+pod_design-16:
+  - https://kubernetes.io/docs/tasks/configure-pod-container/assign-pods-nodes/
+pod_design-17:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-21:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-22:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-24:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-25:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-26:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-27:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-29:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-30:
+  - https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
+pod_design-31:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-32:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-33:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-34:
+  - https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
+pod_design-36:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+pod_design-38:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+pod_design-39:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+pod_design-40:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+pod_design-41:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+pod_design-42:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+pod_design-43:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+pod_design-44:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+pod_design-45:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/
+pod_design-48:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/
+pod_design-49:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/
+pod_design-50:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/
+pod_design-51:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/
+pod_design-b00:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+pod_design-b01:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+pod_design-b02:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/
+pod_design-b03:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+pod_design-g00:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+pod_design-g01:
+  - https://kubernetes.io/docs/concepts/workloads/pods/
+pod_design-g02:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+services_networking-00:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-02:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-03:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-04:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+services_networking-07:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-08:
+  - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+services_networking-09:
+  - https://kubernetes.io/docs/concepts/services-networking/ingress/
+services_networking-g00:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-g01:
+  - https://kubernetes.io/docs/concepts/services-networking/ingress/
+services_networking-g02:
+  - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+services_networking-a00:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-a01:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-a02:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-a03:
+  - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+services_networking-a04:
+  - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+services_networking-a05:
+  - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+services_networking-a06:
+  - https://kubernetes.io/docs/concepts/services-networking/ingress/
+services_networking-a07:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+services_networking-a08:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+state_persistence-00:
+  - https://kubernetes.io/docs/concepts/storage/volumes/#emptydir
+state_persistence-01:
+  - https://kubernetes.io/docs/concepts/storage/persistent-volumes/
+state_persistence-05:
+  - https://kubernetes.io/docs/reference/kubectl/quick-reference/
+state_persistence-g00:
+  - https://kubernetes.io/docs/concepts/storage/persistent-volumes/
+state_persistence-a00:
+  - https://kubernetes.io/docs/concepts/storage/persistent-volumes/
+state_persistence-a01:
+  - https://kubernetes.io/docs/concepts/storage/volumes/#emptydir
+state_persistence-a02:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+state_persistence-a03:
+  - https://kubernetes.io/docs/concepts/storage/persistent-volumes/
+services_networking-r01:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+configuration-r01:
+  - https://kubernetes.io/docs/concepts/policy/resource-quotas/
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/

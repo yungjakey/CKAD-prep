@@ -1,0 +1,232 @@
+# State persistence: 8% of the exam, three exercises upstream.
+
+- id: state_persistence-a00
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Bind a PersistentVolumeClaim to a PersistentVolume and mount it
+  task: >-
+    Create a PersistentVolume 'pv-data' of 2Gi with storageClassName 'manual',
+    accessMode ReadWriteOnce and hostPath /mnt/data. Create a
+    PersistentVolumeClaim 'pvc-data' requesting 1Gi of the same storage class,
+    and a pod 'consumer' (nginx) mounting it at /data.
+  hints:
+    - The claim binds to a volume with a matching storageClassName and enough capacity
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: PersistentVolume
+      metadata:
+        name: pv-data
+      spec:
+        storageClassName: manual
+        capacity:
+          storage: 2Gi
+        accessModes:
+          - ReadWriteOnce
+        hostPath:
+          path: /mnt/data
+      ---
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: pvc-data
+      spec:
+        storageClassName: manual
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+      ---
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: consumer
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            volumeMounts:
+              - name: data
+                mountPath: /data
+        volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: pvc-data
+      EOF
+  verify:
+    - cmd: kubectl get pvc pvc-data -o jsonpath='{.status.phase}'
+      equals: Bound
+      timeout: 120
+    - cmd: kubectl get pvc pvc-data -o jsonpath='{.spec.volumeName}'
+      equals: pv-data
+      timeout: 120
+    - cmd: kubectl get po consumer -o jsonpath='{.spec.volumes[0].persistentVolumeClaim.claimName}'
+      equals: pvc-data
+    - cmd: kubectl get po consumer -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+  cleanup:
+    - kubectl delete po consumer --ignore-not-found
+    - kubectl delete pvc pvc-data --ignore-not-found
+    - kubectl delete pv pv-data --ignore-not-found
+
+- id: state_persistence-a01
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: emptyDir with a size limit
+  task: >-
+    Create a pod named 'scratch' (busybox, sleep 3600) with an emptyDir volume
+    named 'tmp' limited to 100Mi, mounted at /scratch.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: scratch
+      spec:
+        containers:
+          - name: busybox
+            image: busybox
+            command: ["/bin/sh", "-c", "sleep 3600"]
+            volumeMounts:
+              - name: tmp
+                mountPath: /scratch
+        volumes:
+          - name: tmp
+            emptyDir:
+              sizeLimit: 100Mi
+      EOF
+  verify:
+    - cmd: kubectl get po scratch -o jsonpath='{.spec.volumes[0].emptyDir.sizeLimit}'
+      equals: 100Mi
+    - cmd: kubectl get po scratch -o jsonpath='{.spec.containers[0].volumeMounts[?(@.name=="tmp")].mountPath}'
+      equals: /scratch
+    - cmd: kubectl get po scratch -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+  cleanup:
+    - kubectl delete po scratch --ignore-not-found
+
+- id: state_persistence-a02
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Mount one key of a ConfigMap at a specific path with subPath
+  task: >-
+    Create a ConfigMap 'appcfg' with keys 'app.conf=debug=true' and
+    'other=ignored'. Create a pod 'cfgpod' (nginx) that mounts only the
+    'app.conf' key at /etc/app/app.conf using subPath.
+  solution:
+    - kubectl create configmap appcfg --from-literal=app.conf=debug=true --from-literal=other=ignored
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: cfgpod
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            volumeMounts:
+              - name: cfg
+                mountPath: /etc/app/app.conf
+                subPath: app.conf
+        volumes:
+          - name: cfg
+            configMap:
+              name: appcfg
+      EOF
+    - kubectl wait --for=condition=Ready pod/cfgpod --timeout=120s
+  verify:
+    - cmd: kubectl get po cfgpod -o jsonpath='{.spec.containers[0].volumeMounts[?(@.name=="cfg")].subPath}'
+      equals: app.conf
+    - cmd: kubectl exec cfgpod -- cat /etc/app/app.conf
+      contains: debug=true
+      timeout: 120
+    # subPath mounts the single key, so the other key must not appear
+    - cmd: kubectl exec cfgpod -- ls /etc/app
+      not_contains: other
+      timeout: 120
+  cleanup:
+    - kubectl delete po cfgpod --ignore-not-found
+    - kubectl delete cm appcfg --ignore-not-found
+
+- id: state_persistence-a03
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Two pods sharing one ReadWriteMany claim
+  task: >-
+    Create a PersistentVolume 'pv-shared' of 1Gi, storageClassName 'shared',
+    accessMode ReadWriteMany, hostPath /mnt/shared, and a matching claim
+    'pvc-shared'. Create two pods 'writer' and 'reader' (both busybox, sleep
+    3600) mounting the claim at /shared.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: PersistentVolume
+      metadata:
+        name: pv-shared
+      spec:
+        storageClassName: shared
+        capacity:
+          storage: 1Gi
+        accessModes:
+          - ReadWriteMany
+        hostPath:
+          path: /mnt/shared
+      ---
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: pvc-shared
+      spec:
+        storageClassName: shared
+        accessModes:
+          - ReadWriteMany
+        resources:
+          requests:
+            storage: 1Gi
+      EOF
+    - |
+      for n in writer reader; do
+        kubectl apply -f - <<EOF
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: $n
+      spec:
+        containers:
+          - name: busybox
+            image: busybox
+            command: ["/bin/sh", "-c", "sleep 3600"]
+            volumeMounts:
+              - name: shared
+                mountPath: /shared
+        volumes:
+          - name: shared
+            persistentVolumeClaim:
+              claimName: pvc-shared
+      EOF
+      done
+  verify:
+    - cmd: kubectl get pvc pvc-shared -o jsonpath='{.status.phase}'
+      equals: Bound
+      timeout: 120
+    - cmd: kubectl get po writer -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl get po reader -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+  cleanup:
+    - kubectl delete po writer reader --ignore-not-found
+    - kubectl delete pvc pvc-shared --ignore-not-found
+    - kubectl delete pv pv-shared --ignore-not-found

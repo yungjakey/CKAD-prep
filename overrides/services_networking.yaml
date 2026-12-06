@@ -1,0 +1,148 @@
+# Hand-written corrections for services_networking.
+#
+# The NetworkPolicy and Ingress exercises leave their manifest in a file for the
+# candidate to write; both are applied inline here so the checks can assert the
+# selector, the port and the path rule.
+
+services_networking-00:
+  verify:
+    - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].ports[0].containerPort}'
+      equals: "80"
+    - cmd: kubectl get svc nginx -o jsonpath='{.spec.ports[0].port}'
+      equals: "80"
+    - cmd: kubectl get endpoints nginx -o jsonpath='{.subsets[0].addresses[0].ip}'
+      not_empty: true
+      timeout: 90
+  cleanup:
+    - kubectl delete po nginx --ignore-not-found
+    - kubectl delete svc nginx --ignore-not-found
+
+services_networking-07:
+  scoreable: true
+  task: >-
+    Create a temporary busybox pod to connect via wget to the 'foo' service on
+    port 6262 multiple times, and write the returned hostnames to hostnames.txt
+    in this directory
+  setup:
+    - kubectl create deploy foo --image=dgkanatsios/simpleapp --port=8080 --replicas=3
+    # Running is not listening: without a readiness probe the service routes to
+    # pods whose server is not up yet, and most early requests are refused
+    - >-
+      kubectl patch deploy foo --type=json -p='[{"op":"add","path":"/spec/template/spec/containers/0/readinessProbe","value":{"tcpSocket":{"port":8080},"periodSeconds":2}}]'
+    - kubectl expose deploy foo --port=6262 --target-port=8080
+    - kubectl rollout status deploy foo --timeout=120s
+  solution:
+    - kubectl run busybox --image=busybox -i --rm --restart=Never -- /bin/sh -c 'for i in $(seq 1 20); do wget -qO- foo:6262 --timeout=5; echo; done' > hostnames.txt
+  verify:
+    - cmd: test -s hostnames.txt && [ "$(for p in $(kubectl get po -l app=foo --no-headers -o custom-columns=NAME:.metadata.name); do grep -F -q "$p" hostnames.txt && echo "$p"; done | wc -l)" -ge 2 ]
+  cleanup:
+    - kubectl delete po busybox --ignore-not-found
+    - kubectl delete svc foo --ignore-not-found
+    - kubectl delete deploy foo --ignore-not-found
+    - rm -f hostnames.txt
+
+services_networking-08:
+  solution:
+    - kubectl create deployment nginx --image=nginx --replicas=2
+    - kubectl expose deployment nginx --port=80
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: access-nginx
+      spec:
+        podSelector:
+          matchLabels:
+            app: nginx
+        ingress:
+          - from:
+              - podSelector:
+                  matchLabels:
+                    access: granted
+      EOF
+  verify:
+    - cmd: kubectl get deploy nginx -o jsonpath='{.spec.replicas}'
+      equals: "2"
+    - cmd: kubectl get svc nginx -o jsonpath='{.spec.ports[0].port}'
+      equals: "80"
+    - cmd: kubectl get netpol access-nginx -o jsonpath='{.spec.podSelector.matchLabels.app}'
+      equals: nginx
+    - cmd: kubectl get netpol access-nginx -o jsonpath='{.spec.ingress[0].from[0].podSelector.matchLabels.access}'
+      equals: granted
+  cleanup:
+    - kubectl delete netpol access-nginx --ignore-not-found
+    - kubectl delete svc nginx --ignore-not-found
+    - kubectl delete deploy nginx --ignore-not-found
+
+services_networking-09:
+  setup:
+    - kubectl create deployment nginx --image=nginx --port=80
+    - kubectl expose deployment nginx --port=80 --name=nginx
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: nginx-ingress
+      spec:
+        rules:
+          - http:
+              paths:
+                - path: /nginx
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: nginx
+                      port:
+                        number: 80
+      EOF
+  verify:
+    - cmd: kubectl get ingress nginx-ingress -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.name}'
+      equals: nginx
+    - cmd: kubectl get ingress nginx-ingress -o jsonpath='{.spec.rules[0].http.paths[0].path}'
+      equals: /nginx
+    - cmd: kubectl get ingress nginx-ingress -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.port.number}'
+      equals: "80"
+  cleanup:
+    - kubectl delete ingress nginx-ingress --ignore-not-found
+    - kubectl delete svc nginx --ignore-not-found
+    - kubectl delete deploy nginx --ignore-not-found
+
+services_networking-02:
+  scoreable: true
+  task: >-
+    Get the 'nginx' service's ClusterIP, create a temporary busybox pod to
+    fetch its response with wget, and write the response to nginx-response.txt
+    in this directory
+  setup:
+    - kubectl create deployment nginx --image=nginx --port=80
+    - kubectl expose deployment nginx --port=80 --name=nginx
+    - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+    - IP=$(kubectl get svc nginx -o jsonpath='{.spec.clusterIP}')
+    - kubectl run busybox --rm --image=busybox -i --restart=Never -- wget -qO- "$IP:80" --timeout=5 > nginx-response.txt
+  verify:
+    - cmd: test -s nginx-response.txt && grep -q "Welcome to nginx!" nginx-response.txt
+  cleanup:
+    - kubectl delete po busybox --ignore-not-found
+    - kubectl delete svc nginx --ignore-not-found
+    - kubectl delete deploy nginx --ignore-not-found
+    - rm -f nginx-response.txt
+
+services_networking-03:
+  task: Convert the ClusterIP service 'nginx' to a NodePort service
+  setup:
+    - kubectl create deployment nginx --image=nginx --port=80
+    - kubectl expose deployment nginx --port=80 --name=nginx
+  solution:
+    - kubectl patch svc nginx -p '{"spec":{"type":"NodePort"}}'
+  verify:
+    - cmd: kubectl get svc nginx -o jsonpath='{.spec.type}'
+      equals: NodePort
+    - cmd: kubectl get svc nginx -o jsonpath='{.spec.ports[0].nodePort}'
+      not_empty: true
+  cleanup:
+    - kubectl delete svc nginx --ignore-not-found
+    - kubectl delete deploy nginx --ignore-not-found

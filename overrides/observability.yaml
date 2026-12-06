@@ -1,0 +1,129 @@
+# Hand-written corrections for observability.
+#
+# Several of these exercises are about watching something fail, but the
+# generated checks asserted the pod reached Running -- the opposite of the
+# point. The checks here assert the failure the task is teaching.
+
+observability-00:
+  task: >-
+    Create an nginx pod with a liveness probe that runs the command 'ls', and
+    confirm the probe is configured and the pod is healthy
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: nginx
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            livenessProbe:
+              exec:
+                command:
+                  - ls
+              initialDelaySeconds: 5
+              periodSeconds: 5
+      EOF
+    - kubectl wait --for=condition=Ready pod/nginx --timeout=120s
+    - kubectl describe po nginx | grep -i liveness
+  verify:
+    - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].livenessProbe.exec.command[0]}'
+      equals: ls
+    - cmd: kubectl get po nginx -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl describe po nginx
+      contains: Liveness
+  cleanup:
+    - kubectl delete po nginx --ignore-not-found
+
+observability-03:
+  scoreable: true
+  task: >-
+    Lots of pods are running in `qa`, `alan`, `test`, `production` namespaces.
+    All of these pods are configured with a liveness probe. Write all pods
+    whose liveness probe has failed to failing-probes.txt in this directory, one
+    `<namespace>/<pod name>` per line.
+  setup:
+    - kubectl delete ns qa --ignore-not-found --wait=true --timeout=60s
+    - kubectl create ns qa
+    - |
+      kubectl apply -n qa -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: broken-probe
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            livenessProbe:
+              exec:
+                command:
+                  - ls
+                  - /notexist
+              initialDelaySeconds: 2
+              periodSeconds: 2
+      EOF
+    - kubectl wait --for=condition=Ready pod/broken-probe -n qa --timeout=120s
+  solution:
+    - sleep 5
+    - kubectl get events -A -o custom-columns=NS:.involvedObject.namespace,NAME:.involvedObject.name,MSG:.message --no-headers | awk '/Liveness probe failed/{print $1"/"$2}' | sort -u > failing-probes.txt
+  verify:
+    - cmd: test -s failing-probes.txt && [ "$(tr -d ' \t\r' < failing-probes.txt | grep -v '^$' | sort -u)" = "qa/broken-probe" ]
+      timeout: 30
+  cleanup:
+    - kubectl delete ns qa --ignore-not-found --wait=false
+    - rm -f failing-probes.txt
+
+observability-05:
+  task: >-
+    Create a busybox pod that runs 'ls /notexist', and confirm from its logs
+    that the command failed
+  solution:
+    - kubectl run busybox --restart=Never --image=busybox -- /bin/sh -c 'ls /notexist'
+    - kubectl logs busybox
+    - kubectl describe po busybox
+  verify:
+    # the container exits non-zero, so the pod must end up Failed, not Running
+    - cmd: kubectl get po busybox -o jsonpath='{.status.phase}'
+      equals: Failed
+      timeout: 120
+    - cmd: kubectl logs busybox
+      contains: "No such file"
+      timeout: 120
+  cleanup:
+    - kubectl delete po busybox --ignore-not-found
+
+observability-06:
+  task: >-
+    Create a busybox pod that runs 'notexist', and confirm from the pod's
+    events that the container could not start
+  solution:
+    - kubectl run busybox --restart=Never --image=busybox -- notexist
+    - kubectl describe po busybox
+  verify:
+    # the executable does not exist, so the container never starts at all
+    - cmd: kubectl get po busybox -o jsonpath='{.status.containerStatuses[0].state.terminated.reason}{.status.containerStatuses[0].state.waiting.reason}'
+      matches: "StartError|RunContainerError|CreateContainerError"
+      timeout: 120
+    - cmd: kubectl get po busybox -o jsonpath='{.status.phase}'
+      not_contains: Running
+      timeout: 120
+  cleanup:
+    - kubectl delete po busybox --ignore-not-found
+
+observability-07:
+  scoreable: true
+  task: >-
+    Write the CPU and memory utilization for all nodes (output of
+    `kubectl top nodes`) to node-usage.txt in this directory
+  solution:
+    - kubectl top nodes > node-usage.txt
+  verify:
+    - cmd: kubectl top nodes --no-headers >/dev/null && test -s node-usage.txt && [ "$(awk 'NR==1 && $1=="NAME"{next} NF{print $1}' node-usage.txt | sort)" = "$(kubectl top nodes --no-headers | awk '{print $1}' | sort)" ]
+      timeout: 120
+  cleanup:
+    - rm -f node-usage.txt

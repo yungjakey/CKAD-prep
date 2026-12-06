@@ -1,0 +1,97 @@
+- id: kustomize-a00
+  domain: kustomize
+  domain_name: Kustomize
+  weight: 0
+  title: Build a base with a kustomization
+  task: In this directory create 'deployment.yaml' defining an nginx Deployment named
+    'web' with 1 replica, and a 'kustomization.yaml' listing it as a resource. Render
+    the result with 'kubectl kustomize .' into 'out.yaml'.
+  hints:
+  - kustomization.yaml lists files under `resources:`
+  solution:
+  - "cat > deployment.yaml <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: web\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app:\
+    \ web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n\
+    \      containers:\n        - name: nginx\n          image: nginx\nEOF\n"
+  - "cat > kustomization.yaml <<'EOF'\nresources:\n  - deployment.yaml\nEOF\n"
+  - kubectl kustomize . > out.yaml
+  verify:
+  - cmd: test -f kustomization.yaml
+  - cmd: kubectl kustomize .
+    contains: 'kind: Deployment'
+  - cmd: grep -c nginx out.yaml
+    not_empty: true
+  cleanup:
+  - rm -f deployment.yaml kustomization.yaml out.yaml
+- id: kustomize-a01
+  domain: kustomize
+  domain_name: Kustomize
+  weight: 0
+  title: Apply a common label and name prefix with Kustomize
+  task: 'Create a kustomization in this directory that renders an nginx Deployment
+    named ''web'' with the name prefix ''prod-'' and the common label ''env: production''
+    applied to all resources. Render it to ''out.yaml''.'
+  solution:
+  - "cat > deployment.yaml <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: web\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app:\
+    \ web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n\
+    \      containers:\n        - name: nginx\n          image: nginx\nEOF\n"
+  - "cat > kustomization.yaml <<'EOF'\nresources:\n  - deployment.yaml\nnamePrefix:\
+    \ prod-\nlabels:\n  - pairs:\n      env: production\n    includeSelectors: false\n\
+    EOF\n"
+  - kubectl kustomize . > out.yaml
+  verify:
+  - cmd: kubectl kustomize .
+    contains: prod-web
+  - cmd: kubectl kustomize .
+    contains: 'env: production'
+  cleanup:
+  - rm -f deployment.yaml kustomization.yaml out.yaml
+- id: kustomize-a02
+  domain: kustomize
+  domain_name: Kustomize
+  weight: 0
+  title: Override the image tag with a Kustomize overlay
+  task: Create a kustomization rendering an nginx Deployment named 'web', using the
+    'images' field to pin the nginx image to tag 1.25.0. Render it to 'out.yaml'.
+  hints:
+  - The `images:` field rewrites image names and tags without editing the base
+  solution:
+  - "cat > deployment.yaml <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: web\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app:\
+    \ web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n\
+    \      containers:\n        - name: nginx\n          image: nginx\nEOF\n"
+  - "cat > kustomization.yaml <<'EOF'\nresources:\n  - deployment.yaml\nimages:\n\
+    \  - name: nginx\n    newTag: 1.25.0\nEOF\n"
+  - kubectl kustomize . > out.yaml
+  verify:
+  - cmd: kubectl kustomize .
+    contains: nginx:1.25.0
+  cleanup:
+  - rm -f deployment.yaml kustomization.yaml out.yaml
+- id: kustomize-a03
+  domain: kustomize
+  domain_name: Kustomize
+  weight: 0
+  title: Apply a kustomization to the cluster
+  task: Create a kustomization in this directory defining an nginx Deployment named
+    'web' with 2 replicas and the name prefix 'app-', then apply it to the cluster
+    with 'kubectl apply -k .'.
+  solution:
+  - "cat > deployment.yaml <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: web\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app:\
+    \ web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n\
+    \      containers:\n        - name: nginx\n          image: nginx\nEOF\n"
+  - "cat > kustomization.yaml <<'EOF'\nresources:\n  - deployment.yaml\nnamePrefix:\
+    \ app-\nEOF\n"
+  - kubectl apply -k .
+  verify:
+  - cmd: kubectl get deploy app-web -o jsonpath='{.spec.replicas}'
+    equals: '2'
+    timeout: 60
+  - cmd: kubectl get deploy app-web -o jsonpath='{.status.readyReplicas}'
+    equals: '2'
+    timeout: 150
+  cleanup:
+  - kubectl delete deploy app-web --ignore-not-found
+  - rm -f deployment.yaml kustomization.yaml

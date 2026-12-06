@@ -1,0 +1,251 @@
+# Security & RBAC additions for CKAD v1.37 curriculum gaps (domain: configuration).
+
+- id: configuration-s00
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a ServiceAccount, Role, and RoleBinding for pod reads
+  task: >-
+    In the current namespace, create a ServiceAccount named 'reader', a Role
+    named 'pod-reader' allowing 'get', 'list', and 'watch' on 'pods', and a
+    RoleBinding named 'reader-binding' binding 'pod-reader' to 'reader'.
+  hints:
+    - "Using RBAC Authorization: https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
+  setup: []
+  solution:
+    - kubectl create serviceaccount reader
+    - kubectl create role pod-reader --verb=get,list,watch --resource=pods
+    - kubectl create rolebinding reader-binding --role=pod-reader --serviceaccount=$(kubectl config view --minify -o jsonpath='{..namespace}'):reader
+  verify:
+    - cmd: kubectl get sa reader -o name
+      equals: serviceaccount/reader
+    - cmd: kubectl auth can-i get pods --as=system:serviceaccount:$(kubectl config view --minify -o jsonpath='{..namespace}'):reader
+      equals: "yes"
+    - cmd: kubectl auth can-i list pods --as=system:serviceaccount:$(kubectl config view --minify -o jsonpath='{..namespace}'):reader
+      equals: "yes"
+    - cmd: kubectl auth can-i watch pods --as=system:serviceaccount:$(kubectl config view --minify -o jsonpath='{..namespace}'):reader
+      equals: "yes"
+    - cmd: kubectl auth can-i delete pods --as=system:serviceaccount:$(kubectl config view --minify -o jsonpath='{..namespace}'):reader
+      equals: "no"
+      rc: 1
+  cleanup:
+    - kubectl delete rolebinding reader-binding --ignore-not-found
+    - kubectl delete role pod-reader --ignore-not-found
+    - kubectl delete sa reader --ignore-not-found
+
+- id: configuration-s01
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Fix RBAC permissions so a ServiceAccount can create deployments
+  task: >-
+    A ServiceAccount 'deployer', a Role 'deployer-role', and a RoleBinding
+    'deployer-binding' already exist in the current namespace, but 'deployer'
+    cannot create deployments. Update the RBAC configuration so 'deployer' can
+    create deployments.
+  hints:
+    - "Using RBAC Authorization: https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
+  setup:
+    - kubectl create sa deployer --dry-run=client -o yaml | kubectl apply -f -
+    - kubectl create role deployer-role --verb=get,list,watch --resource=deployments --dry-run=client -o yaml | kubectl apply -f -
+    - kubectl create rolebinding deployer-binding --role=deployer-role --serviceaccount=$(kubectl config view --minify -o jsonpath='{..namespace}'):deployer --dry-run=client -o yaml | kubectl apply -f -
+  solution:
+    - kubectl patch role deployer-role --type=json -p='[{"op":"replace","path":"/rules/0/verbs","value":["get","list","watch","create"]}]'
+  verify:
+    - cmd: kubectl auth can-i create deployments --as=system:serviceaccount:$(kubectl config view --minify -o jsonpath='{..namespace}'):deployer
+      equals: "yes"
+    - cmd: kubectl auth can-i get deployments --as=system:serviceaccount:$(kubectl config view --minify -o jsonpath='{..namespace}'):deployer
+      equals: "yes"
+    - cmd: kubectl auth can-i delete deployments --as=system:serviceaccount:$(kubectl config view --minify -o jsonpath='{..namespace}'):deployer
+      equals: "no"
+      rc: 1
+  cleanup:
+    - kubectl delete rolebinding deployer-binding --ignore-not-found
+    - kubectl delete role deployer-role --ignore-not-found
+    - kubectl delete sa deployer --ignore-not-found
+
+- id: configuration-s02
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Run a pod with restricted SecurityContext and capabilities
+  task: >-
+    Create a pod named 'hardened' running 'busybox' with command 'sleep 3600'.
+    Configure it to run as user 1000, with runAsNonRoot true,
+    readOnlyRootFilesystem true, dropping ALL capabilities, and adding
+    NET_BIND_SERVICE.
+  hints:
+    - "Configure a Security Context for a Pod or Container: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/"
+  setup: []
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: hardened
+      spec:
+        securityContext:
+          runAsUser: 1000
+          runAsNonRoot: true
+        containers:
+          - name: busybox
+            image: busybox
+            command: ["sleep", "3600"]
+            securityContext:
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+                add:
+                  - NET_BIND_SERVICE
+      EOF
+  verify:
+    - cmd: kubectl get pod hardened -o jsonpath='{.spec..runAsUser}'
+      contains: "1000"
+    - cmd: kubectl get pod hardened -o jsonpath='{.spec..runAsNonRoot}'
+      contains: "true"
+    - cmd: kubectl get pod hardened -o jsonpath='{.spec.containers[0].securityContext.readOnlyRootFilesystem}'
+      equals: "true"
+    - cmd: kubectl get pod hardened -o jsonpath='{.spec.containers[0].securityContext.capabilities.drop[*]}'
+      contains: ALL
+    - cmd: kubectl get pod hardened -o jsonpath='{.spec.containers[0].securityContext.capabilities.add[*]}'
+      contains: NET_BIND_SERVICE
+    - cmd: kubectl get pod hardened -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 90
+  cleanup:
+    - kubectl delete pod hardened --ignore-not-found
+
+- id: configuration-s03
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Fix a pod manifest to satisfy restricted Pod Security Admission
+  task: >-
+    The current namespace enforces the 'restricted' Pod Security Standard. A
+    manifest 'app.yaml' in the working directory defines a plain nginx pod
+    named 'app' that the namespace rejects. Update 'app.yaml' using image
+    'nginxinc/nginx-unprivileged' and the required securityContext settings so
+    pod 'app' is admitted and running.
+  hints:
+    - "Pod Security Admission: https://kubernetes.io/docs/concepts/security/pod-security-admission/"
+    - "Configure a Security Context for a Pod or Container: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/"
+  setup:
+    - kubectl label ns $(kubectl config view --minify -o jsonpath='{..namespace}') pod-security.kubernetes.io/enforce=restricted --overwrite
+    - |
+      cat > app.yaml <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: app
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            ports:
+              - containerPort: 80
+      EOF
+  solution:
+    - |
+      cat > app.yaml <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: app
+      spec:
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: nginx
+            image: nginxinc/nginx-unprivileged
+            ports:
+              - containerPort: 8080
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+      EOF
+    - kubectl apply -f app.yaml
+  verify:
+    - cmd: kubectl get pod app -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl get pod app -o jsonpath='{.spec..runAsNonRoot}'
+      contains: "true"
+    - cmd: kubectl get pod app -o jsonpath='{.spec.containers[0].securityContext.allowPrivilegeEscalation}'
+      equals: "false"
+  cleanup:
+    - kubectl delete pod app --ignore-not-found
+
+- id: configuration-s04
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Disable ServiceAccount token automounting on a pod
+  task: >-
+    Create a ServiceAccount named 'no-token' with automountServiceAccountToken
+    set to false, and create a pod named 'quiet' running 'busybox' ('sleep
+    3600') using that ServiceAccount so no API token volume is mounted.
+  hints:
+    - "Configure Service Accounts for Pods: https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/"
+  setup: []
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: no-token
+      automountServiceAccountToken: false
+      ---
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: quiet
+      spec:
+        serviceAccountName: no-token
+        containers:
+          - name: busybox
+            image: busybox
+            command: ["sleep", "3600"]
+      EOF
+  verify:
+    - cmd: kubectl get sa no-token -o jsonpath='{.automountServiceAccountToken}'
+      equals: "false"
+    - cmd: kubectl get pod quiet -o jsonpath='{.spec.serviceAccountName}'
+      equals: no-token
+    - cmd: kubectl get pod quiet -o jsonpath='{.spec.volumes[*].name}'
+      not_contains: kube-api-access
+  cleanup:
+    - kubectl delete pod quiet --ignore-not-found
+    - kubectl delete sa no-token --ignore-not-found
+
+- id: configuration-s05
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Attach an ephemeral debug container to a distroless pod
+  task: >-
+    A pod named 'distroless' is running in the current namespace without a
+    shell. Use 'kubectl debug' to attach an ephemeral container named 'dbg'
+    using image 'busybox' targeting the pod's container (running 'sleep 3600').
+  hints:
+    - "Debug Running Pods: https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/"
+  setup:
+    - kubectl run distroless --image=registry.k8s.io/pause:3.10 --dry-run=client -o yaml | kubectl apply -f -
+    - kubectl wait --for=condition=Ready pod/distroless --timeout=60s
+  solution:
+    - kubectl debug distroless --image=busybox --container=dbg --target=distroless -- sleep 3600
+  verify:
+    - cmd: kubectl get pod distroless -o jsonpath='{.spec.ephemeralContainers[0].name}'
+      equals: dbg
+    - cmd: kubectl get pod distroless -o jsonpath='{.spec.ephemeralContainers[0].image}'
+      contains: busybox
+    - cmd: kubectl get pod distroless -o jsonpath='{.spec.ephemeralContainers[0].targetContainerName}'
+      equals: distroless
+  cleanup:
+    - kubectl delete pod distroless --ignore-not-found

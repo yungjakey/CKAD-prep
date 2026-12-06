@@ -1,0 +1,538 @@
+# CKAD v1.37 curriculum gap exercises across storage, sidecars, jobs,
+# container image builds, networking/troubleshooting, probes, and ConfigMaps.
+
+- id: state_persistence-g00
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Create a PersistentVolumeClaim and mount it in a Pod
+  task: >-
+    Create a PersistentVolumeClaim named 'data' requesting '1Gi' with access
+    mode 'ReadWriteOnce' using the default storage class. Create a Pod named
+    'writer' running image 'busybox' that mounts 'data' at '/data', writes
+    'hello' to '/data/hello.txt', and then sleeps.
+  hints:
+    - https://kubernetes.io/docs/concepts/storage/persistent-volumes/
+    - https://kubernetes.io/docs/tasks/configure-pod-container/configure-persistent-volume-storage/
+  setup: []
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+      ---
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: writer
+      spec:
+        containers:
+          - name: writer
+            image: busybox
+            command: ["sh", "-c", "echo hello > /data/hello.txt && sleep 3600"]
+            volumeMounts:
+              - name: data
+                mountPath: /data
+        volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: data
+      EOF
+  verify:
+    - cmd: kubectl get pvc data -o jsonpath='{.status.phase}'
+      equals: Bound
+      timeout: 120
+    - cmd: kubectl get pod writer -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl exec writer -- cat /data/hello.txt
+      equals: hello
+      timeout: 60
+  cleanup:
+    - kubectl delete pod writer --ignore-not-found
+    - kubectl delete pvc data --ignore-not-found
+
+- id: multi_container_pods-g00
+  domain: multi_container_pods
+  domain_name: Multi-container Pods
+  weight: 10
+  title: Add a native sidecar initContainer with restartPolicy Always
+  task: >-
+    Create a Pod named 'app' with a main container named 'nginx' running image
+    'nginx' and an initContainer named 'log-shipper' running 'busybox' with
+    'restartPolicy: Always' executing a sleep loop. Share an 'emptyDir' volume
+    mounted at '/var/log/nginx' in both containers.
+  hints:
+    - https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/
+  setup: []
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: app
+      spec:
+        initContainers:
+          - name: log-shipper
+            image: busybox
+            restartPolicy: Always
+            command: ["sh", "-c", "while true; do sleep 30; done"]
+            volumeMounts:
+              - name: logs
+                mountPath: /var/log/nginx
+        containers:
+          - name: nginx
+            image: nginx
+            ports:
+              - containerPort: 80
+            volumeMounts:
+              - name: logs
+                mountPath: /var/log/nginx
+        volumes:
+          - name: logs
+            emptyDir: {}
+      EOF
+  verify:
+    - cmd: kubectl get pod app -o jsonpath='{.spec.initContainers[0].restartPolicy}'
+      equals: Always
+    - cmd: kubectl get pod app -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl get pod app -o jsonpath='{.status.initContainerStatuses[0].ready}'
+      equals: "true"
+      timeout: 120
+    - cmd: kubectl get pod app -o jsonpath='{.status.containerStatuses[0].ready}'
+      equals: "true"
+      timeout: 120
+  cleanup:
+    - kubectl delete pod app --ignore-not-found
+
+- id: pod_design-g00
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a parallel Job with completions, backoffLimit, and activeDeadlineSeconds
+  task: >-
+    Create a Job named 'pi' running image 'busybox' with command 'echo done',
+    'completions: 4', 'parallelism: 2', 'backoffLimit: 3', and
+    'activeDeadlineSeconds: 120'.
+  hints:
+    - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+  setup: []
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: pi
+      spec:
+        completions: 4
+        parallelism: 2
+        backoffLimit: 3
+        activeDeadlineSeconds: 120
+        template:
+          spec:
+            restartPolicy: Never
+            containers:
+              - name: pi
+                image: busybox
+                command: ["echo", "done"]
+      EOF
+  verify:
+    - cmd: kubectl get job pi -o jsonpath='{.spec.completions}'
+      equals: "4"
+    - cmd: kubectl get job pi -o jsonpath='{.spec.parallelism}'
+      equals: "2"
+    - cmd: kubectl get job pi -o jsonpath='{.spec.backoffLimit}'
+      equals: "3"
+    - cmd: kubectl get job pi -o jsonpath='{.spec.activeDeadlineSeconds}'
+      equals: "120"
+    - cmd: kubectl get job pi -o jsonpath='{.status.succeeded}'
+      equals: "4"
+      timeout: 180
+  cleanup:
+    - kubectl delete job pi --ignore-not-found
+
+- id: pod_design-g01
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Build and save a container image from a Dockerfile
+  task: >-
+    In the working directory, write a 'Dockerfile' based on 'busybox' that
+    prints 'built' via CMD. Build it as image 'ckad/hello:v1' using podman or
+    docker ('R=$(command -v podman || command -v docker)'), and save the image
+    archive to 'hello.tar' in the working directory
+    ('$R save -o hello.tar ckad/hello:v1').
+  hints:
+    - https://kubernetes.io/docs/concepts/containers/images/
+  setup: []
+  solution:
+    - |
+      cat > Dockerfile <<'EOF'
+      FROM busybox
+      CMD ["echo", "built"]
+      EOF
+    - |
+      R=$(command -v podman || command -v docker)
+      "$R" build -t ckad/hello:v1 .
+      "$R" save -o hello.tar ckad/hello:v1
+  verify:
+    - cmd: test -s hello.tar && echo ok
+      equals: ok
+    - cmd: tar -tf hello.tar
+      matches: (manifest\.json|index\.json)
+  cleanup:
+    - rm -f Dockerfile hello.tar
+    - |
+      R=$(command -v podman || command -v docker)
+      [ -n "$R" ] && "$R" rmi -f ckad/hello:v1 >/dev/null 2>&1 || true
+
+- id: services_networking-g00
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Fix a Service selector mismatch so endpoints are populated
+  task: >-
+    A Deployment 'api' (image 'nginx', pod label 'app=api') and a Service 'api'
+    already exist, but Service 'api' uses the wrong selector ('app=apl') and has
+    no endpoints. Update Service 'api' so its selector is 'app=api' and it has
+    endpoints.
+  hints:
+    - https://kubernetes.io/docs/concepts/services-networking/service/
+    - https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/
+  setup:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: api
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: api
+        template:
+          metadata:
+            labels:
+              app: api
+          spec:
+            containers:
+              - name: nginx
+                image: nginx
+                ports:
+                  - containerPort: 80
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: api
+      spec:
+        selector:
+          app: apl
+        ports:
+          - port: 80
+            targetPort: 80
+      EOF
+  solution:
+    - kubectl patch svc api -p '{"spec":{"selector":{"app":"api"}}}'
+  verify:
+    - cmd: kubectl get svc api -o jsonpath='{.spec.selector.app}'
+      equals: api
+    - cmd: kubectl get endpoints api -o jsonpath='{.subsets[0].addresses[0].ip}'
+      not_empty: true
+      timeout: 90
+  cleanup:
+    - kubectl delete svc api --ignore-not-found
+    - kubectl delete deploy api --ignore-not-found
+
+- id: services_networking-g01
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Create an Ingress routing a host and path to a Service
+  task: >-
+    A Deployment 'cart' and Service 'cart' (port 80) already exist. Create an
+    Ingress named 'shop' with 'ingressClassName: nginx' routing host
+    'shop.local' and path '/cart' ('pathType: Prefix') to Service 'cart' on port
+    80.
+  hints:
+    - https://kubernetes.io/docs/concepts/services-networking/ingress/
+  setup:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cart
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: cart
+        template:
+          metadata:
+            labels:
+              app: cart
+          spec:
+            containers:
+              - name: nginx
+                image: nginx
+                ports:
+                  - containerPort: 80
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: cart
+      spec:
+        selector:
+          app: cart
+        ports:
+          - port: 80
+            targetPort: 80
+      EOF
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: shop
+      spec:
+        ingressClassName: nginx
+        rules:
+          - host: shop.local
+            http:
+              paths:
+                - path: /cart
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: cart
+                      port:
+                        number: 80
+      EOF
+  verify:
+    - cmd: kubectl get ingress shop -o jsonpath='{.spec.ingressClassName}'
+      equals: nginx
+    - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].host}'
+      equals: shop.local
+    - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].http.paths[0].path}'
+      equals: /cart
+    - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].http.paths[0].pathType}'
+      equals: Prefix
+    - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.name}'
+      equals: cart
+    - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.port.number}'
+      equals: "80"
+  cleanup:
+    - kubectl delete ingress shop --ignore-not-found
+    - kubectl delete svc cart --ignore-not-found
+    - kubectl delete deploy cart --ignore-not-found
+
+- id: services_networking-g02
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Create default-deny-egress and allow-dns NetworkPolicies
+  task: >-
+    In the current namespace, create a NetworkPolicy named 'default-deny-egress'
+    that selects all pods and denies all egress traffic, and a NetworkPolicy
+    named 'allow-dns' selecting all pods that allows egress to UDP and TCP port
+    53.
+  hints:
+    - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+  setup: []
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: default-deny-egress
+      spec:
+        podSelector: {}
+        policyTypes:
+          - Egress
+      ---
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: allow-dns
+      spec:
+        podSelector: {}
+        policyTypes:
+          - Egress
+        egress:
+          - ports:
+              - protocol: UDP
+                port: 53
+              - protocol: TCP
+                port: 53
+      EOF
+  verify:
+    - cmd: kubectl get networkpolicy default-deny-egress -o jsonpath='{.spec.policyTypes[*]}'
+      equals: Egress
+    - cmd: kubectl get networkpolicy default-deny-egress -o jsonpath='{.spec.egress}'
+      empty: true
+    - cmd: kubectl get networkpolicy allow-dns -o jsonpath='{.spec.policyTypes[*]}'
+      equals: Egress
+    - cmd: kubectl get networkpolicy allow-dns -o jsonpath='{range .spec.egress[0].ports[*]}{.protocol}:{.port} {end}'
+      contains: UDP:53
+    - cmd: kubectl get networkpolicy allow-dns -o jsonpath='{range .spec.egress[0].ports[*]}{.protocol}:{.port} {end}'
+      contains: TCP:53
+  cleanup:
+    - kubectl delete networkpolicy default-deny-egress allow-dns --ignore-not-found
+
+- id: pod_design-g02
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Scale a Deployment and set container resource requests
+  task: >-
+    A Deployment named 'web' (image 'nginx', 2 replicas) already exists. Scale
+    'web' to 5 replicas, and set resource requests 'cpu=100m' and 'memory=64Mi'
+    on its container using 'kubectl set resources'.
+  hints:
+    - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+    - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+  setup:
+    - kubectl create deployment web --image=nginx --replicas=2 --dry-run=client -o yaml | kubectl apply -f -
+  solution:
+    - kubectl scale deployment web --replicas=5
+    - kubectl set resources deployment web --requests=cpu=100m,memory=64Mi
+  verify:
+    - cmd: kubectl get deploy web -o jsonpath='{.spec.replicas}'
+      equals: "5"
+    - cmd: kubectl get deploy web -o jsonpath='{.spec.template.spec.containers[0].resources.requests.cpu}'
+      equals: 100m
+    - cmd: kubectl get deploy web -o jsonpath='{.spec.template.spec.containers[0].resources.requests.memory}'
+      equals: 64Mi
+    - cmd: kubectl get deploy web -o jsonpath='{.status.readyReplicas}'
+      equals: "5"
+      timeout: 120
+  cleanup:
+    - kubectl delete deploy web --ignore-not-found
+
+- id: observability-g00
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Configure startupProbe and readinessProbe on a Pod
+  task: >-
+    Create a Pod named 'slow' running image 'nginx' (port 80) with a
+    startupProbe using httpGet on '/' port 80 with 'failureThreshold: 30' and
+    'periodSeconds: 2', and a readinessProbe using httpGet on '/' port 80.
+  hints:
+    - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+  setup: []
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: slow
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            ports:
+              - containerPort: 80
+            startupProbe:
+              httpGet:
+                path: /
+                port: 80
+              failureThreshold: 30
+              periodSeconds: 2
+            readinessProbe:
+              httpGet:
+                path: /
+                port: 80
+      EOF
+  verify:
+    - cmd: kubectl get pod slow -o jsonpath='{.spec.containers[0].startupProbe.httpGet.path}'
+      equals: /
+    - cmd: kubectl get pod slow -o jsonpath='{.spec.containers[0].startupProbe.httpGet.port}'
+      equals: "80"
+    - cmd: kubectl get pod slow -o jsonpath='{.spec.containers[0].startupProbe.failureThreshold}'
+      equals: "30"
+    - cmd: kubectl get pod slow -o jsonpath='{.spec.containers[0].startupProbe.periodSeconds}'
+      equals: "2"
+    - cmd: kubectl get pod slow -o jsonpath='{.spec.containers[0].readinessProbe.httpGet.path}'
+      equals: /
+    - cmd: kubectl get pod slow -o jsonpath='{.spec.containers[0].readinessProbe.httpGet.port}'
+      equals: "80"
+    - cmd: kubectl get pod slow -o jsonpath='{.status.containerStatuses[0].ready}'
+      equals: "true"
+      timeout: 120
+  cleanup:
+    - kubectl delete pod slow --ignore-not-found
+
+- id: configuration-g00
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a ConfigMap from a file and project a key via items
+  task: >-
+    Setup creates 'app.properties' in the working directory. Create a ConfigMap
+    named 'app-config' from 'app.properties', and create a Pod named 'reader'
+    running 'busybox' ('sleep 3600') mounting 'app-config' at '/etc/app' with
+    only the key 'app.properties' projected as file 'config.properties' via
+    'items'.
+  hints:
+    - https://kubernetes.io/docs/concepts/configuration/configmap/
+    - https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/
+  setup:
+    - |
+      cat > app.properties <<'EOF'
+      app.name=ckad-demo
+      app.mode=prod
+      EOF
+  solution:
+    - kubectl create configmap app-config --from-file=app.properties --dry-run=client -o yaml | kubectl apply -f -
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: reader
+      spec:
+        containers:
+          - name: reader
+            image: busybox
+            command: ["sleep", "3600"]
+            volumeMounts:
+              - name: app-vol
+                mountPath: /etc/app
+        volumes:
+          - name: app-vol
+            configMap:
+              name: app-config
+              items:
+                - key: app.properties
+                  path: config.properties
+      EOF
+  verify:
+    - cmd: kubectl get pod reader -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 90
+    - cmd: kubectl exec reader -- cat /etc/app/config.properties
+      contains: app.name=ckad-demo
+      timeout: 60
+  cleanup:
+    - kubectl delete pod reader --ignore-not-found
+    - kubectl delete configmap app-config --ignore-not-found
+    - rm -f app.properties

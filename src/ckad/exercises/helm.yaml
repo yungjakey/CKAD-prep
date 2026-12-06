@@ -1,0 +1,230 @@
+- id: helm-00
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Creating a basic Helm chart
+  task: Create a basic Helm chart named chart-test
+  hints: []
+  setup: []
+  solution:
+  - helm create chart-test
+  verify:
+  - cmd: test -f chart-test/Chart.yaml
+  - cmd: test -f chart-test/values.yaml
+  - cmd: cat chart-test/Chart.yaml
+    contains: chart-test
+  cleanup:
+  - rm -rf chart-test
+- id: helm-01
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Running a Helm chart
+  task: Install the local chart `chart-test` as a release named myrelease, and confirm
+    it is deployed
+  hints: []
+  setup:
+  - helm create chart-test
+  solution:
+  - helm install myrelease ./chart-test --wait --timeout 120s
+  verify:
+  - cmd: helm status myrelease -o json
+    contains: '"status":"deployed"'
+    timeout: 120
+  - cmd: kubectl get deploy -l app.kubernetes.io/instance=myrelease -o name
+    not_empty: true
+    timeout: 120
+  cleanup:
+  - helm uninstall myrelease --ignore-not-found
+  - rm -rf chart-test
+- id: helm-02
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Find pending Helm deployments on all namespaces
+  task: Find pending Helm deployments on all namespaces
+  hints: []
+  setup: []
+  solution:
+  - helm list --pending -A
+  verify:
+  - echo 'Verify manually'
+  cleanup:
+  - echo 'No cleanup needed'
+  scoreable: false
+- id: helm-03
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Uninstall a Helm release
+  task: Uninstall the Helm release named myrelease
+  hints: []
+  setup:
+  - helm create chart-test
+  - helm install myrelease ./chart-test --wait --timeout 120s
+  solution:
+  - helm uninstall myrelease
+  verify:
+  - cmd: helm status myrelease
+    rc: 1
+  - cmd: helm list -q
+    not_contains: myrelease
+  cleanup:
+  - helm uninstall myrelease --ignore-not-found
+  - rm -rf chart-test
+- id: helm-04
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Upgrading a Helm chart
+  task: Upgrade the release myrelease to set replicaCount=3, and confirm it is now
+    at revision 2
+  hints: []
+  setup:
+  - helm create chart-test
+  - helm install myrelease ./chart-test --wait --timeout 120s
+  solution:
+  - helm upgrade myrelease ./chart-test --set replicaCount=3 --wait --timeout 120s
+  verify:
+  - cmd: helm status myrelease -o json
+    contains: '"version":2'
+    timeout: 120
+  - cmd: kubectl get deploy -l app.kubernetes.io/instance=myrelease -o jsonpath='{.items[0].spec.replicas}'
+    equals: '3'
+    timeout: 120
+  cleanup:
+  - helm uninstall myrelease --ignore-not-found
+  - rm -rf chart-test
+- id: helm-05
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Using Helm repo
+  task: List the configured Helm repositories and write their names to repos.txt in
+    this directory (one per line; needs network)
+  hints: []
+  setup:
+  - helm repo add bitnami https://charts.bitnami.com/bitnami
+  solution:
+  - helm repo list | awk 'NR>1 {print $1}' > repos.txt
+  verify:
+  - cmd: test -s repos.txt
+  - cmd: test "$(helm repo list | awk 'NR>1 {print $1}' | sort)" = "$(sort repos.txt)"
+  cleanup:
+  - helm repo remove bitnami 2>/dev/null || true
+  - rm -f repos.txt
+  scoreable: true
+- id: helm-06
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Download a Helm chart from a repository
+  task: Download and untar the 'bitnami/nginx' Helm chart into this directory (needs
+    network)
+  hints: []
+  setup:
+  - helm repo add bitnami https://charts.bitnami.com/bitnami
+  solution:
+  - helm pull --untar bitnami/nginx
+  verify:
+  - cmd: test -f nginx/Chart.yaml
+  - cmd: 'grep -q "name: nginx" nginx/Chart.yaml'
+  cleanup:
+  - rm -rf nginx
+  - helm repo remove bitnami 2>/dev/null || true
+  scoreable: true
+- id: helm-07
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Add the Bitnami repo at https://charts.bitnami.com/bitnami to Helm
+  task: Add the Bitnami repo at https://charts.bitnami.com/bitnami to Helm (needs
+    network)
+  hints: []
+  setup:
+  - helm repo remove bitnami 2>/dev/null || true
+  solution:
+  - helm repo add bitnami https://charts.bitnami.com/bitnami
+  verify:
+  - cmd: helm repo list -o json
+    contains: bitnami
+  cleanup:
+  - helm repo remove bitnami 2>/dev/null || true
+- id: helm-08
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Write the contents of the values.yaml file of the `bitnami/node` chart to
+    standard output
+  task: Write the contents of the values.yaml file of the 'bitnami/node' chart to
+    values.yaml in this directory (needs network)
+  hints: []
+  setup:
+  - helm repo add bitnami https://charts.bitnami.com/bitnami
+  solution:
+  - helm show values bitnami/node > values.yaml
+  verify:
+  - cmd: test -s values.yaml
+  - cmd: test "$(helm show values bitnami/node)" = "$(cat values.yaml)"
+  cleanup:
+  - helm repo remove bitnami 2>/dev/null || true
+  - rm -f values.yaml
+  scoreable: true
+- id: helm-09
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Install the `bitnami/node` chart setting the number of replicas to 5
+  task: Install the local chart 'chart-test' as a release named mynode setting replicaCount
+    to 5
+  hints: []
+  setup:
+  - helm create chart-test
+  solution:
+  - helm install mynode ./chart-test --set replicaCount=5
+  verify:
+  - cmd: helm status mynode -o json
+    contains: '"status":"deployed"'
+    timeout: 120
+  - cmd: helm get values mynode -o json
+    contains: '"replicaCount":5'
+  - cmd: kubectl get deploy -l app.kubernetes.io/instance=mynode -o jsonpath='{.items[0].spec.replicas}'
+    equals: '5'
+    timeout: 120
+  cleanup:
+  - helm uninstall mynode --ignore-not-found
+  - rm -rf chart-test
+  scoreable: true
+- id: helm-b00
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Helm install, upgrade, and rollback with a local chart
+  task: A local Helm chart exists at './demo' in the working directory. Install it
+    as release 'demo', upgrade 'demo' with '--set replicaCount=2', and then roll 'demo'
+    back to revision 1. Confirm that release 'demo' is at revision 3 and its deployment
+    has 1 replica.
+  hints:
+  - https://helm.sh/docs/helm/helm_upgrade/
+  - https://helm.sh/docs/helm/helm_rollback/
+  setup:
+  - helm uninstall demo --ignore-not-found 2>/dev/null || true
+  - rm -rf demo
+  - helm create demo
+  solution:
+  - helm install demo ./demo --wait --timeout 120s
+  - helm upgrade demo ./demo --set replicaCount=2 --wait --timeout 120s
+  - helm rollback demo 1 --wait --timeout 120s
+  verify:
+  - cmd: helm status demo -o json
+    contains: '"version":3'
+    timeout: 120
+  - cmd: helm status demo -o json
+    contains: '"status":"deployed"'
+    timeout: 120
+  - cmd: kubectl get deploy -l app.kubernetes.io/instance=demo -o jsonpath='{.items[0].spec.replicas}'
+    equals: '1'
+    timeout: 120
+  cleanup:
+  - helm uninstall demo --ignore-not-found
+  - rm -rf demo

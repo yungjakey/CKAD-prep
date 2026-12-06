@@ -1,0 +1,906 @@
+- id: configuration-00
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a configmap named config with values foo=lala,foo2=lolo -> Display
+    its values
+  task: Create a configmap named config with values foo=lala,foo2=lolo
+  hints: []
+  setup: []
+  solution:
+  - kubectl create configmap config --from-literal=foo=lala --from-literal=foo2=lolo
+  - '# Then: Display its values'
+  - kubectl get cm config -o yaml
+  - '# or'
+  - kubectl describe cm config
+  verify:
+  - cmd: kubectl get cm config -o jsonpath='{.data}'
+    contains: lala
+  - cmd: kubectl get cm config -o yaml
+    not_empty: true
+  - cmd: kubectl describe cm config
+  cleanup:
+  - kubectl delete cm config --ignore-not-found
+  - echo 'No cleanup needed'
+- id: configuration-02
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create and display a configmap from a file
+  task: Create and display a configmap from a file
+  hints: []
+  setup:
+  - printf 'key1=value1\nkey2=value2\n' > config.txt
+  solution:
+  - kubectl create cm configmap2 --from-file=config.txt
+  - kubectl get cm configmap2 -o yaml
+  verify:
+  - cmd: kubectl get cm configmap2 -o jsonpath='{.data}'
+    not_empty: true
+  - cmd: kubectl get cm configmap2 -o yaml
+    not_empty: true
+  cleanup:
+  - kubectl delete cm configmap2 --ignore-not-found
+- id: configuration-03
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create and display a configmap from a .env file
+  task: Create and display a configmap from a .env file
+  hints: []
+  setup:
+  - printf 'VAR1=value1\nVAR2=value2\n' > config.env
+  solution:
+  - kubectl create cm configmap3 --from-env-file=config.env
+  - kubectl get cm configmap3 -o yaml
+  verify:
+  - cmd: kubectl get cm configmap3 -o jsonpath='{.data}'
+    not_empty: true
+  - cmd: kubectl get cm configmap3 -o yaml
+    not_empty: true
+  cleanup:
+  - kubectl delete cm configmap3 --ignore-not-found
+- id: configuration-04
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create and display a configmap from a file, giving the key 'special'
+  task: Create and display a configmap from a file, giving the key 'special'
+  hints: []
+  setup:
+  - printf 'key1=value1\nkey2=value2\n' > config4.txt
+  solution:
+  - kubectl create cm configmap4 --from-file=special=config4.txt
+  - kubectl describe cm configmap4
+  - kubectl get cm configmap4 -o yaml
+  verify:
+  - cmd: kubectl get cm configmap4 -o jsonpath='{.data}'
+    not_empty: true
+  - cmd: kubectl describe cm configmap4
+  - cmd: kubectl get cm configmap4 -o yaml
+    not_empty: true
+  cleanup:
+  - kubectl delete cm configmap4 --ignore-not-found
+- id: configuration-05
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a configMap called 'options' with the value var5=val5. Create a new
+    nginx pod that loads the value from variable 'var5' in an env variable called
+    'option'
+  task: Create a configMap called 'options' with the value var5=val5. Create a new
+    nginx pod that loads the value from variable 'var5' in an env variable called
+    'option'
+  hints: []
+  setup: []
+  solution:
+  - kubectl create cm options --from-literal=var5=val5
+  - kubectl run nginx --image=nginx --restart=Never --dry-run=client -o yaml > pod.yaml
+  - kubectl create -f pod.yaml
+  - 'kubectl exec -it nginx -- env | grep option # will show ''option=val5'''
+  verify:
+  - cmd: kubectl get cm options -o jsonpath='{.data}'
+    contains: val5
+  - cmd: kubectl get po nginx -o jsonpath='{.status.phase}'
+    matches: Running|Succeeded
+    timeout: 90
+  cleanup:
+  - kubectl delete cm options --ignore-not-found
+  - kubectl delete po nginx --ignore-not-found
+- id: configuration-06
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a configMap 'anotherone' with values 'var6=val6', 'var7=val7'. Load
+    this configMap as env variables into a new nginx pod
+  task: Create a configMap 'anotherone' with values 'var6=val6', 'var7=val7'. Load
+    this configMap as env variables into a new nginx pod
+  hints: []
+  setup: []
+  solution:
+  - kubectl create configmap anotherone --from-literal=var6=val6 --from-literal=var7=val7
+  - kubectl run --restart=Never nginx --image=nginx -o yaml --dry-run=client > pod.yaml
+  - kubectl create -f pod.yaml
+  - kubectl exec -it nginx -- env
+  verify:
+  - cmd: kubectl get cm anotherone -o jsonpath='{.data}'
+    contains: val6
+  - cmd: kubectl get po nginx -o jsonpath='{.status.phase}'
+    matches: Running|Succeeded
+    timeout: 90
+  cleanup:
+  - kubectl delete cm anotherone --ignore-not-found
+  - kubectl delete po nginx --ignore-not-found
+- id: configuration-07
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a configMap 'cmvolume' with values 'var8=val8', 'var9=val9'. Load
+    this as a volume inside an nginx pod on path '/etc/lala'. Create the pod and 'ls'
+    into the '/etc/lala' directory.
+  task: Create a configMap 'cmvolume' with values 'var8=val8', 'var9=val9'. Load this
+    as a volume inside an nginx pod on path '/etc/lala'. Create the pod and 'ls' into
+    the '/etc/lala' directory.
+  hints:
+  - 'Configure a Security Context for a Pod or Container: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/'
+  setup:
+  - kubectl create configmap cmvolume --from-literal=var8=val8 --from-literal=var9=val9
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: nginx\n\
+    spec:\n  containers:\n    - name: nginx\n      image: nginx\n      volumeMounts:\n\
+    \        - name: cmvolume\n          mountPath: /etc/lala\n  volumes:\n    - name:\
+    \ cmvolume\n      configMap:\n        name: cmvolume\nEOF\n"
+  - kubectl wait --for=condition=Ready pod/nginx --timeout=120s
+  - kubectl exec nginx -- ls /etc/lala
+  verify:
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.volumes[0].configMap.name}'
+    equals: cmvolume
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].volumeMounts[?(@.name=="cmvolume")].mountPath}'
+    equals: /etc/lala
+  - cmd: kubectl exec nginx -- ls /etc/lala
+    contains: var8
+    timeout: 120
+  cleanup:
+  - kubectl delete po nginx --ignore-not-found
+  - kubectl delete cm cmvolume --ignore-not-found
+- id: configuration-08
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create the YAML for an nginx pod that runs with the user ID 101. No need
+    to create the pod
+  task: Create the YAML for an nginx pod that runs with the user ID 101. No need to
+    create the pod. Save it as pod.yaml in this directory.
+  hints: []
+  setup: []
+  solution:
+  - kubectl run nginx --image=nginx --restart=Never --dry-run=client -o yaml --overrides='{"spec":{"securityContext":{"runAsUser":101}}}'
+    > pod.yaml
+  verify:
+  - cmd: test -f pod.yaml
+  - cmd: grep -A2 securityContext pod.yaml
+    contains: '101'
+  cleanup:
+  - rm -f pod.yaml
+- id: configuration-09
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create the YAML for an nginx pod that has the capabilities "NET_ADMIN", "SYS_TIME"
+    added to its single container
+  task: Create the YAML for an nginx pod that has the capabilities "NET_ADMIN", "SYS_TIME"
+    added to its single container. Save it as pod.yaml in this directory.
+  hints:
+  - 'Assign CPU Resources to Containers and Pods: https://kubernetes.io/docs/tasks/configure-pod-container/assign-cpu-resource/'
+  setup: []
+  solution:
+  - kubectl run nginx --image=nginx --restart=Never --dry-run=client -o yaml --overrides='{"spec":{"containers":[{"name":"nginx","image":"nginx","securityContext":{"capabilities":{"add":["NET_ADMIN","SYS_TIME"]}}}]}}'
+    > pod.yaml
+  verify:
+  - cmd: grep NET_ADMIN pod.yaml
+  - cmd: grep SYS_TIME pod.yaml
+  cleanup:
+  - rm -f pod.yaml
+- id: configuration-10
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create an nginx pod with requests cpu=100m,memory=256Mi and limits cpu=200m,memory=512Mi
+  task: Create an nginx pod with requests cpu=100m,memory=256Mi and limits cpu=200m,memory=512Mi
+  hints: []
+  setup: []
+  solution:
+  - kubectl run nginx --image=nginx --restart=Never --overrides='{"spec":{"containers":[{"name":"nginx","image":"nginx","resources":{"requests":{"cpu":"100m","memory":"256Mi"},"limits":{"cpu":"200m","memory":"512Mi"}}}]}}'
+  verify:
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].resources.requests.cpu}'
+    equals: 100m
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].resources.requests.memory}'
+    equals: 256Mi
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].resources.limits.cpu}'
+    equals: 200m
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].resources.limits.memory}'
+    equals: 512Mi
+  cleanup:
+  - kubectl delete po nginx --ignore-not-found
+- id: configuration-11
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a namespace named limitrange with a LimitRange that limits pod memory
+    to a max of 500Mi and min of 100Mi
+  task: Create a namespace named limitrange with a LimitRange that limits pod memory
+    to a max of 500Mi and min of 100Mi
+  hints: []
+  setup:
+  - kubectl delete ns limitrange --ignore-not-found --wait=true --timeout=60s
+  solution:
+  - kubectl create ns limitrange
+  - "kubectl apply -n limitrange -f - <<'EOF'\napiVersion: v1\nkind: LimitRange\n\
+    metadata:\n  name: mylimitrange\nspec:\n  limits:\n    - max:\n        memory:\
+    \ 500Mi\n      min:\n        memory: 100Mi\n      type: Pod\nEOF\n"
+  verify:
+  - cmd: kubectl get limitrange -n limitrange -o jsonpath='{.items[0].spec.limits[0].max.memory}'
+    equals: 500Mi
+  - cmd: kubectl get limitrange -n limitrange -o jsonpath='{.items[0].spec.limits[0].min.memory}'
+    equals: 100Mi
+  cleanup:
+  - kubectl delete ns limitrange --ignore-not-found --wait=false
+- id: configuration-12
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Describe the namespace limitrange
+  task: Describe the LimitRange in namespace limitrange and write the output to limitrange.txt
+    in this directory
+  hints: []
+  setup:
+  - kubectl delete ns limitrange --ignore-not-found --wait=true --timeout=60s
+  - kubectl create ns limitrange
+  - "kubectl apply -n limitrange -f - <<'EOF'\napiVersion: v1\nkind: LimitRange\n\
+    metadata:\n  name: mylimitrange\nspec:\n  limits:\n    - max:\n        memory:\
+    \ 500Mi\n      min:\n        memory: 100Mi\n      type: Pod\nEOF\n"
+  solution:
+  - kubectl describe limitrange mylimitrange -n limitrange > limitrange.txt
+  verify:
+  - cmd: test -s limitrange.txt
+  - cmd: grep -q "mylimitrange" limitrange.txt
+  - cmd: grep -q "500Mi" limitrange.txt
+  - cmd: grep -q "100Mi" limitrange.txt
+  cleanup:
+  - kubectl delete ns limitrange --ignore-not-found --wait=false
+  - rm -f limitrange.txt
+  scoreable: true
+- id: configuration-13
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create an nginx pod that requests 250Mi of memory in the limitrange namespace
+  task: Create an nginx pod that requests 250Mi of memory in the limitrange namespace
+  hints: []
+  setup:
+  - kubectl delete ns limitrange --ignore-not-found --wait=true --timeout=60s
+  - kubectl create ns limitrange
+  - "kubectl apply -n limitrange -f - <<'EOF'\napiVersion: v1\nkind: LimitRange\n\
+    metadata:\n  name: mylimitrange\nspec:\n  limits:\n    - max:\n        memory:\
+    \ 500Mi\n      min:\n        memory: 100Mi\n      type: Pod\nEOF\n"
+  solution:
+  - kubectl run nginx --image=nginx --restart=Never -n limitrange --overrides='{"spec":{"containers":[{"name":"nginx","image":"nginx","resources":{"requests":{"memory":"250Mi"},"limits":{"memory":"250Mi"}}}]}}'
+  verify:
+  - cmd: kubectl get po nginx -n limitrange -o jsonpath='{.spec.containers[0].resources.requests.memory}'
+    equals: 250Mi
+  cleanup:
+  - kubectl delete ns limitrange --ignore-not-found --wait=false
+- id: configuration-14
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create ResourceQuota in namespace `one` with hard requests `cpu=1`, `memory=1Gi`
+    and hard limits `cpu=2`, `memory=2Gi`.
+  task: Create ResourceQuota in namespace `one` with hard requests `cpu=1`, `memory=1Gi`
+    and hard limits `cpu=2`, `memory=2Gi`.
+  hints: []
+  setup:
+  - kubectl delete ns one --ignore-not-found --wait=true --timeout=60s
+  solution:
+  - kubectl create ns one
+  - kubectl create quota myrq -n one --hard=requests.cpu=1,requests.memory=1Gi,limits.cpu=2,limits.memory=2Gi
+  verify:
+  - cmd: kubectl get quota myrq -n one -o jsonpath='{.spec.hard.requests\.cpu}'
+    equals: '1'
+  - cmd: kubectl get quota myrq -n one -o jsonpath='{.spec.hard.requests\.memory}'
+    equals: 1Gi
+  - cmd: kubectl get quota myrq -n one -o jsonpath='{.spec.hard.limits\.cpu}'
+    equals: '2'
+  - cmd: kubectl get quota myrq -n one -o jsonpath='{.spec.hard.limits\.memory}'
+    equals: 2Gi
+  cleanup:
+  - kubectl delete ns one --ignore-not-found --wait=false
+- id: configuration-15
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Attempt to create a pod with resource requests `cpu=2`, `memory=3Gi` and
+    limits `cpu=3`, `memory=4Gi` in namespace `one`
+  task: Attempt to create an nginx pod with resource requests cpu=2, memory=3Gi and
+    limits cpu=3, memory=4Gi in namespace one, and write the quota refusal error message
+    to error.txt in this directory
+  hints: []
+  setup:
+  - kubectl delete ns one --ignore-not-found --wait=true --timeout=60s
+  - kubectl create ns one
+  - kubectl create quota myrq -n one --hard=requests.cpu=1,requests.memory=1Gi,limits.cpu=2,limits.memory=2Gi
+  solution:
+  - kubectl run nginx --image=nginx --restart=Never -n one --overrides='{"spec":{"containers":[{"name":"nginx","image":"nginx","resources":{"requests":{"cpu":"2","memory":"3Gi"},"limits":{"cpu":"3","memory":"4Gi"}}}]}}'
+    > error.txt 2>&1 || true
+  verify:
+  - cmd: test -s error.txt
+  - cmd: grep -qi "exceeded quota" error.txt
+  - cmd: grep -q "myrq" error.txt
+  - cmd: kubectl get po nginx -n one -o name
+    rc: 1
+  - cmd: kubectl get quota myrq -n one -o jsonpath='{.status.used.pods}'
+    matches: ^(0|)$
+  cleanup:
+  - kubectl delete ns one --ignore-not-found --wait=false
+  - rm -f error.txt
+  scoreable: true
+- id: configuration-16
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a pod with resource requests `cpu=0.5`, `memory=1Gi` and limits `cpu=1`,
+    `memory=2Gi` in namespace `one`
+  task: Create a pod with resource requests `cpu=0.5`, `memory=1Gi` and limits `cpu=1`,
+    `memory=2Gi` in namespace `one`
+  hints:
+  - 'Secrets: https://kubernetes.io/docs/concepts/configuration/secret/'
+  - 'Distribute Credentials Securely Using Secrets: https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/'
+  setup:
+  - kubectl delete ns one --ignore-not-found --wait=true --timeout=60s
+  - kubectl create ns one
+  - kubectl create quota myrq -n one --hard=requests.cpu=1,requests.memory=1Gi,limits.cpu=2,limits.memory=2Gi
+  solution:
+  - kubectl run nginx --image=nginx --restart=Never -n one --overrides='{"spec":{"containers":[{"name":"nginx","image":"nginx","resources":{"requests":{"cpu":"0.5","memory":"1Gi"},"limits":{"cpu":"1","memory":"2Gi"}}}]}}'
+  verify:
+  - cmd: kubectl get po nginx -n one -o jsonpath='{.spec.containers[0].resources.requests.cpu}'
+    equals: 500m
+  - cmd: kubectl get po nginx -n one -o jsonpath='{.spec.containers[0].resources.limits.memory}'
+    equals: 2Gi
+  cleanup:
+  - kubectl delete ns one --ignore-not-found --wait=false
+- id: configuration-17
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a secret called mysecret with the values password=mypass
+  task: Create a secret called mysecret with the values password=mypass
+  hints: []
+  setup: []
+  solution:
+  - kubectl create secret generic mysecret --from-literal=password=mypass
+  verify:
+  - cmd: kubectl get secret mysecret -o jsonpath='{.data}'
+    not_empty: true
+  cleanup:
+  - kubectl delete secret mysecret --ignore-not-found
+- id: configuration-18
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a secret called mysecret2 that gets key/value from a file -> Get the
+    value of mysecret2
+  task: Create a secret called mysecret2 that gets key/value from a file
+  hints: []
+  setup:
+  - printf 'key1=value1\nkey2=value2\n' > username
+  solution:
+  - kubectl create secret generic mysecret2 --from-file=username
+  - '# Then: Get the value of mysecret2'
+  - kubectl get secret mysecret2 -o yaml
+  - 'echo -n YWRtaW4= | base64 -d # on MAC it is -D, which decodes the value and shows
+    ''admin'''
+  - kubectl get secret mysecret2 -o jsonpath='{.data.username}' | base64 -d
+  - kubectl get secret mysecret2 --template '{{.data.username}}' | base64 -d
+  - kubectl get secret mysecret2 -o json | jq -r .data.username | base64 -d
+  verify:
+  - cmd: kubectl get secret mysecret2 -o jsonpath='{.data}'
+    not_empty: true
+  - cmd: kubectl get secret mysecret2 -o yaml
+    not_empty: true
+  - cmd: kubectl get secret mysecret2 -o jsonpath='{.data.username}' | base64 -d
+    not_empty: true
+  - cmd: kubectl get secret mysecret2 --template '{{.data.username}}' | base64 -d
+  - cmd: kubectl get secret mysecret2 -o json | jq -r .data.username | base64 -d
+    not_empty: true
+  cleanup:
+  - kubectl delete secret mysecret2 --ignore-not-found
+  - echo 'No cleanup needed'
+- id: configuration-20
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create an nginx pod that mounts the secret mysecret2 in a volume on path
+    /etc/foo -> Delete the pod you just created and mount the variable 'username'
+    from secret mysecret2 onto a new nginx pod in env variable called 'USERNAME'
+  task: Create an nginx pod that mounts the secret mysecret2 in a volume on path /etc/foo
+  hints: []
+  setup:
+  - kubectl create secret generic mysecret2 --from-literal=username=admin
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: nginx\n\
+    spec:\n  containers:\n    - name: nginx\n      image: nginx\n      volumeMounts:\n\
+    \        - name: foo\n          mountPath: /etc/foo\n          readOnly: true\n\
+    \  volumes:\n    - name: foo\n      secret:\n        secretName: mysecret2\nEOF\n"
+  - kubectl wait --for=condition=Ready pod/nginx --timeout=120s
+  - kubectl exec nginx -- cat /etc/foo/username
+  verify:
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.volumes[0].secret.secretName}'
+    equals: mysecret2
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].volumeMounts[?(@.name=="foo")].mountPath}'
+    equals: /etc/foo
+  - cmd: kubectl exec nginx -- cat /etc/foo/username
+    equals: admin
+    timeout: 120
+  cleanup:
+  - kubectl delete po nginx --ignore-not-found
+  - kubectl delete secret mysecret2 --ignore-not-found
+- id: configuration-22
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a Secret named 'ext-service-secret' in the namespace 'secret-ops'.
+    Then, provide the key-value pair API_KEY=LmLHbYhsgWZwNifiqaRorH8T as literal.
+  task: Create a Secret named 'ext-service-secret' in the namespace 'secret-ops'.
+    Then, provide the key-value pair API_KEY=LmLHbYhsgWZwNifiqaRorH8T as literal.
+  hints: []
+  setup:
+  - kubectl delete ns secret-ops --ignore-not-found --wait=true --timeout=60s
+  - kubectl create ns secret-ops
+  solution:
+  - export ns="-n secret-ops"
+  - export do="--dry-run=client -oyaml"
+  - k create secret generic ext-service-secret --from-literal=API_KEY=LmLHbYhsgWZwNifiqaRorH8T
+    $ns $do > sc.yaml
+  - k apply -f sc.yaml
+  verify:
+  - cmd: kubectl get secret ext-service-secret -n secret-ops -o jsonpath='{.data.API_KEY}'
+    not_empty: true
+  - cmd: kubectl get secret ext-service-secret -n secret-ops -o jsonpath='{.data.API_KEY}'
+    contains: TG1MSGJZaHNnV1p3
+  cleanup:
+  - kubectl delete ns secret-ops --ignore-not-found --wait=false
+- id: configuration-23
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Consuming the Secret. Create a Pod named 'consumer' with the image 'nginx'
+    in the namespace 'secret-ops' and consume the Secret as an environment variable.
+    Then, open an interactive shell to the Pod, and print all environment variables.
+  task: Consuming the Secret. Create a Pod named 'consumer' with the image 'nginx'
+    in the namespace 'secret-ops' and consume the Secret as an environment variable.
+    Then, open an interactive shell to the Pod, and print all environment variables.
+  hints: []
+  setup:
+  - kubectl delete ns secret-ops --ignore-not-found --wait=true --timeout=60s
+  - kubectl create ns secret-ops
+  - kubectl create secret generic ext-service-secret -n secret-ops --from-literal=API_KEY=LmLHbYhsgWZwNifiqaRorH8T
+  solution:
+  - "kubectl apply -n secret-ops -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n\
+    \  name: consumer\nspec:\n  containers:\n    - name: consumer\n      image: nginx\n\
+    \      envFrom:\n        - secretRef:\n            name: ext-service-secret\n\
+    EOF\n"
+  - kubectl wait --for=condition=Ready pod/consumer -n secret-ops --timeout=120s
+  - kubectl exec consumer -n secret-ops -- env
+  verify:
+  - cmd: kubectl get po consumer -n secret-ops -o jsonpath='{.spec.containers[0].envFrom[0].secretRef.name}'
+    equals: ext-service-secret
+  - cmd: kubectl exec consumer -n secret-ops -- env
+    contains: API_KEY=LmLHbYhsgWZwNifiqaRorH8T
+    timeout: 120
+  cleanup:
+  - kubectl delete ns secret-ops --ignore-not-found --wait=false
+- id: configuration-24
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a Secret named 'my-secret' of type 'kubernetes.io/ssh-auth' in the
+    namespace 'secret-ops'. Define a single key named 'ssh-privatekey', and point
+    it to the file 'id_rsa' in this directory.
+  task: Create a Secret named 'my-secret' of type 'kubernetes.io/ssh-auth' in the
+    namespace 'secret-ops'. Define a single key named 'ssh-privatekey', and point
+    it to the file 'id_rsa' in this directory.
+  hints: []
+  setup:
+  - kubectl delete ns secret-ops --ignore-not-found --wait=true --timeout=60s
+  - kubectl create ns secret-ops
+  solution:
+  - ssh-keygen -t rsa -b 2048 -f ./id_rsa -N '' -q
+  - kubectl create secret generic my-secret -n secret-ops --type=kubernetes.io/ssh-auth
+    --from-file=ssh-privatekey=./id_rsa
+  verify:
+  - cmd: kubectl get secret my-secret -n secret-ops -o jsonpath='{.type}'
+    equals: kubernetes.io/ssh-auth
+  - cmd: kubectl get secret my-secret -n secret-ops -o jsonpath='{.data.ssh-privatekey}'
+    not_empty: true
+  cleanup:
+  - kubectl delete ns secret-ops --ignore-not-found --wait=false
+  - rm -f id_rsa id_rsa.pub
+- id: configuration-25
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a Pod named 'consumer' with the image 'nginx' in the namespace 'secret-ops',
+    and consume the Secret as Volume. Mount the Secret as Volume to the path /var/app
+    with read-only access. Open an interactive shell to the Pod, and render the contents
+    of the file.
+  task: Create a Pod named 'consumer' with the image 'nginx' in the namespace 'secret-ops',
+    and consume the Secret as Volume. Mount the Secret as Volume to the path /var/app
+    with read-only access. Open an interactive shell to the Pod, and render the contents
+    of the file.
+  hints:
+  - 'Configure Service Accounts for Pods: https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/'
+  setup:
+  - kubectl delete ns secret-ops --ignore-not-found --wait=true --timeout=60s
+  - kubectl create ns secret-ops
+  - kubectl create secret generic ext-service-secret -n secret-ops --from-literal=API_KEY=LmLHbYhsgWZwNifiqaRorH8T
+  solution:
+  - "kubectl apply -n secret-ops -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n\
+    \  name: consumer\nspec:\n  containers:\n    - name: consumer\n      image: nginx\n\
+    \      volumeMounts:\n        - name: secret-volume\n          mountPath: /var/app\n\
+    \          readOnly: true\n  volumes:\n    - name: secret-volume\n      secret:\n\
+    \        secretName: ext-service-secret\nEOF\n"
+  - kubectl wait --for=condition=Ready pod/consumer -n secret-ops --timeout=120s
+  - kubectl exec consumer -n secret-ops -- cat /var/app/API_KEY
+  verify:
+  - cmd: kubectl get po consumer -n secret-ops -o jsonpath='{.spec.volumes[0].secret.secretName}'
+    equals: ext-service-secret
+  - cmd: kubectl get po consumer -n secret-ops -o jsonpath='{.spec.containers[0].volumeMounts[?(@.name=="secret-volume")].mountPath}'
+    equals: /var/app
+  - cmd: kubectl get po consumer -n secret-ops -o jsonpath='{.spec.containers[0].volumeMounts[?(@.name=="secret-volume")].readOnly}'
+    equals: 'true'
+  - cmd: kubectl exec consumer -n secret-ops -- cat /var/app/API_KEY
+    equals: LmLHbYhsgWZwNifiqaRorH8T
+    timeout: 120
+  cleanup:
+  - kubectl delete ns secret-ops --ignore-not-found --wait=false
+- id: configuration-26
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: See all the service accounts of the cluster in all namespaces
+  task: Write the names of all service accounts in all namespaces to sa.txt in this
+    directory (one per line)
+  hints: []
+  setup: []
+  solution:
+  - kubectl get sa -A --no-headers | awk '{print $2}' > sa.txt
+  verify:
+  - cmd: test -s sa.txt
+  - cmd: test "$(kubectl get sa -A --no-headers | awk '{print $2}' | sort)" = "$(sort
+      sa.txt)"
+  cleanup:
+  - rm -f sa.txt
+  scoreable: true
+- id: configuration-27
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a new serviceaccount called 'myuser'
+  task: Create a new serviceaccount called 'myuser'
+  hints: []
+  setup: []
+  solution:
+  - kubectl create sa myuser
+  - '# let''s get a template easily'
+  - kubectl get sa default -o yaml > sa.yaml
+  - kubectl create -f sa.yaml
+  verify:
+  - cmd: kubectl get sa myuser -o jsonpath='{.metadata.name}'
+    not_empty: true
+  cleanup:
+  - kubectl delete sa myuser --ignore-not-found
+- id: configuration-28
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create an nginx pod that uses 'myuser' as a service account
+  task: Create an nginx pod that uses 'myuser' as a service account
+  hints: []
+  setup: []
+  solution:
+  - kubectl run nginx --image=nginx --restart=Never -o yaml --dry-run=client > pod.yaml
+  - kubectl create -f pod.yaml
+  - 'kubectl get pod nginx -o jsonpath=''{.spec.serviceAccountName}'' # output: myuser'
+  - 'kubectl exec -it nginx -- cat /var/run/secrets/kubernetes.io/serviceaccount/token
+    # to check if the ServiceAccount token is mounted inside the Pod. Starting from
+    Kubernetes 1.24+, the token is dynamically projected into the Pod'
+  verify:
+  - cmd: kubectl get po nginx -o jsonpath='{.status.phase}'
+    matches: Running|Succeeded
+    timeout: 90
+  - cmd: 'kubectl get pod nginx -o jsonpath=''{.spec.serviceAccountName}'' # output:
+      myuser'
+    not_empty: true
+  cleanup:
+  - kubectl delete po nginx --ignore-not-found
+- id: configuration-29
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Generate an API token for the service account 'myuser'
+  task: Generate an API token for the service account 'myuser' and write it to token.txt
+    in this directory
+  hints: []
+  setup:
+  - kubectl create serviceaccount myuser
+  solution:
+  - kubectl create token myuser > token.txt
+  verify:
+  - cmd: test -s token.txt
+  - cmd: grep -qE '^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' token.txt
+  cleanup:
+  - kubectl delete sa myuser --ignore-not-found
+  - rm -f token.txt
+  scoreable: true
+- id: configuration-g00
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a ConfigMap from a file and project a key via items
+  task: Setup creates 'app.properties' in the working directory. Create a ConfigMap
+    named 'app-config' from 'app.properties', and create a Pod named 'reader' running
+    'busybox' ('sleep 3600') mounting 'app-config' at '/etc/app' with only the key
+    'app.properties' projected as file 'config.properties' via 'items'.
+  hints:
+  - https://kubernetes.io/docs/concepts/configuration/configmap/
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/
+  setup:
+  - 'cat > app.properties <<''EOF''
+
+    app.name=ckad-demo
+
+    app.mode=prod
+
+    EOF
+
+    '
+  solution:
+  - kubectl create configmap app-config --from-file=app.properties --dry-run=client
+    -o yaml | kubectl apply -f -
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: reader\n\
+    spec:\n  containers:\n    - name: reader\n      image: busybox\n      command:\
+    \ [\"sleep\", \"3600\"]\n      volumeMounts:\n        - name: app-vol\n      \
+    \    mountPath: /etc/app\n  volumes:\n    - name: app-vol\n      configMap:\n\
+    \        name: app-config\n        items:\n          - key: app.properties\n \
+    \           path: config.properties\nEOF\n"
+  verify:
+  - cmd: kubectl get pod reader -o jsonpath='{.status.phase}'
+    equals: Running
+    timeout: 90
+  - cmd: kubectl exec reader -- cat /etc/app/config.properties
+    contains: app.name=ckad-demo
+    timeout: 60
+  cleanup:
+  - kubectl delete pod reader --ignore-not-found
+  - kubectl delete configmap app-config --ignore-not-found
+  - rm -f app.properties
+- id: configuration-r01
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Fit a two-replica workload within a namespace quota
+  task: The worker Deployment is scaled to zero. Set the worker container's CPU and
+    memory requests to 100m and 64Mi per replica. Update the team ResourceQuota's
+    request budget to 250m CPU while preserving its 256Mi memory budget. Scale worker
+    to two available replicas.
+  setup:
+  - kubectl create quota team --hard=requests.cpu=120m,requests.memory=256Mi
+  - kubectl create deployment worker --image=nginx --replicas=0
+  solution:
+  - kubectl patch resourcequota team -p '{"spec":{"hard":{"requests.cpu":"250m"}}}'
+  - kubectl set resources deploy worker --requests=cpu=100m,memory=64Mi
+  - kubectl scale deploy worker --replicas=2
+  verify:
+  - cmd: kubectl get resourcequota team -o jsonpath='{.spec.hard.requests\.cpu}:{.spec.hard.requests\.memory}'
+    equals: 250m:256Mi
+  - cmd: kubectl get deploy worker -o jsonpath='{.spec.template.spec.containers[0].resources.requests.cpu}:{.spec.template.spec.containers[0].resources.requests.memory}'
+    equals: 100m:64Mi
+  - cmd: kubectl get deploy worker -o jsonpath='{.spec.replicas}:{.status.availableReplicas}'
+    equals: '2:2'
+    timeout: 60
+  cleanup:
+  - kubectl delete deploy worker --ignore-not-found
+  - kubectl delete resourcequota team --ignore-not-found
+- id: configuration-s00
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Create a ServiceAccount, Role, and RoleBinding for pod reads
+  task: In the current namespace, create a ServiceAccount named 'reader', a Role named
+    'pod-reader' allowing 'get', 'list', and 'watch' on 'pods', and a RoleBinding
+    named 'reader-binding' binding 'pod-reader' to 'reader'.
+  hints:
+  - 'Using RBAC Authorization: https://kubernetes.io/docs/reference/access-authn-authz/rbac/'
+  setup: []
+  solution:
+  - kubectl create serviceaccount reader
+  - kubectl create role pod-reader --verb=get,list,watch --resource=pods
+  - kubectl create rolebinding reader-binding --role=pod-reader --serviceaccount=$(kubectl
+    config view --minify -o jsonpath='{..namespace}'):reader
+  verify:
+  - cmd: kubectl get sa reader -o name
+    equals: serviceaccount/reader
+  - cmd: kubectl auth can-i get pods --as=system:serviceaccount:$(kubectl config view
+      --minify -o jsonpath='{..namespace}'):reader
+    equals: 'yes'
+  - cmd: kubectl auth can-i list pods --as=system:serviceaccount:$(kubectl config
+      view --minify -o jsonpath='{..namespace}'):reader
+    equals: 'yes'
+  - cmd: kubectl auth can-i watch pods --as=system:serviceaccount:$(kubectl config
+      view --minify -o jsonpath='{..namespace}'):reader
+    equals: 'yes'
+  - cmd: kubectl auth can-i delete pods --as=system:serviceaccount:$(kubectl config
+      view --minify -o jsonpath='{..namespace}'):reader
+    equals: 'no'
+    rc: 1
+  cleanup:
+  - kubectl delete rolebinding reader-binding --ignore-not-found
+  - kubectl delete role pod-reader --ignore-not-found
+  - kubectl delete sa reader --ignore-not-found
+- id: configuration-s01
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Fix RBAC permissions so a ServiceAccount can create deployments
+  task: A ServiceAccount 'deployer', a Role 'deployer-role', and a RoleBinding 'deployer-binding'
+    already exist in the current namespace, but 'deployer' cannot create deployments.
+    Update the RBAC configuration so 'deployer' can create deployments.
+  hints:
+  - 'Using RBAC Authorization: https://kubernetes.io/docs/reference/access-authn-authz/rbac/'
+  setup:
+  - kubectl create sa deployer --dry-run=client -o yaml | kubectl apply -f -
+  - kubectl create role deployer-role --verb=get,list,watch --resource=deployments
+    --dry-run=client -o yaml | kubectl apply -f -
+  - kubectl create rolebinding deployer-binding --role=deployer-role --serviceaccount=$(kubectl
+    config view --minify -o jsonpath='{..namespace}'):deployer --dry-run=client -o
+    yaml | kubectl apply -f -
+  solution:
+  - kubectl patch role deployer-role --type=json -p='[{"op":"replace","path":"/rules/0/verbs","value":["get","list","watch","create"]}]'
+  verify:
+  - cmd: kubectl auth can-i create deployments --as=system:serviceaccount:$(kubectl
+      config view --minify -o jsonpath='{..namespace}'):deployer
+    equals: 'yes'
+  - cmd: kubectl auth can-i get deployments --as=system:serviceaccount:$(kubectl config
+      view --minify -o jsonpath='{..namespace}'):deployer
+    equals: 'yes'
+  - cmd: kubectl auth can-i delete deployments --as=system:serviceaccount:$(kubectl
+      config view --minify -o jsonpath='{..namespace}'):deployer
+    equals: 'no'
+    rc: 1
+  cleanup:
+  - kubectl delete rolebinding deployer-binding --ignore-not-found
+  - kubectl delete role deployer-role --ignore-not-found
+  - kubectl delete sa deployer --ignore-not-found
+- id: configuration-s02
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Run a pod with restricted SecurityContext and capabilities
+  task: Create a pod named 'hardened' running 'busybox' with command 'sleep 3600'.
+    Configure it to run as user 1000, with runAsNonRoot true, readOnlyRootFilesystem
+    true, dropping ALL capabilities, and adding NET_BIND_SERVICE.
+  hints:
+  - 'Configure a Security Context for a Pod or Container: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/'
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: hardened\n\
+    spec:\n  securityContext:\n    runAsUser: 1000\n    runAsNonRoot: true\n  containers:\n\
+    \    - name: busybox\n      image: busybox\n      command: [\"sleep\", \"3600\"\
+    ]\n      securityContext:\n        readOnlyRootFilesystem: true\n        capabilities:\n\
+    \          drop:\n            - ALL\n          add:\n            - NET_BIND_SERVICE\n\
+    EOF\n"
+  verify:
+  - cmd: kubectl get pod hardened -o jsonpath='{.spec..runAsUser}'
+    contains: '1000'
+  - cmd: kubectl get pod hardened -o jsonpath='{.spec..runAsNonRoot}'
+    contains: 'true'
+  - cmd: kubectl get pod hardened -o jsonpath='{.spec.containers[0].securityContext.readOnlyRootFilesystem}'
+    equals: 'true'
+  - cmd: kubectl get pod hardened -o jsonpath='{.spec.containers[0].securityContext.capabilities.drop[*]}'
+    contains: ALL
+  - cmd: kubectl get pod hardened -o jsonpath='{.spec.containers[0].securityContext.capabilities.add[*]}'
+    contains: NET_BIND_SERVICE
+  - cmd: kubectl get pod hardened -o jsonpath='{.status.phase}'
+    equals: Running
+    timeout: 90
+  cleanup:
+  - kubectl delete pod hardened --ignore-not-found
+- id: configuration-s03
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Fix a pod manifest to satisfy restricted Pod Security Admission
+  task: The current namespace enforces the 'restricted' Pod Security Standard. A manifest
+    'app.yaml' in the working directory defines a plain nginx pod named 'app' that
+    the namespace rejects. Update 'app.yaml' using image 'nginxinc/nginx-unprivileged'
+    and the required securityContext settings so pod 'app' is admitted and running.
+  hints:
+  - 'Pod Security Admission: https://kubernetes.io/docs/concepts/security/pod-security-admission/'
+  - 'Configure a Security Context for a Pod or Container: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/'
+  setup:
+  - kubectl label ns $(kubectl config view --minify -o jsonpath='{..namespace}') pod-security.kubernetes.io/enforce=restricted
+    --overwrite
+  - "cat > app.yaml <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: app\nspec:\n\
+    \  containers:\n    - name: nginx\n      image: nginx\n      ports:\n        -\
+    \ containerPort: 80\nEOF\n"
+  solution:
+  - "cat > app.yaml <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: app\nspec:\n\
+    \  securityContext:\n    runAsNonRoot: true\n    seccompProfile:\n      type:\
+    \ RuntimeDefault\n  containers:\n    - name: nginx\n      image: nginxinc/nginx-unprivileged\n\
+    \      ports:\n        - containerPort: 8080\n      securityContext:\n       \
+    \ allowPrivilegeEscalation: false\n        capabilities:\n          drop:\n  \
+    \          - ALL\nEOF\n"
+  - kubectl apply -f app.yaml
+  verify:
+  - cmd: kubectl get pod app -o jsonpath='{.status.phase}'
+    equals: Running
+    timeout: 120
+  - cmd: kubectl get pod app -o jsonpath='{.spec..runAsNonRoot}'
+    contains: 'true'
+  - cmd: kubectl get pod app -o jsonpath='{.spec.containers[0].securityContext.allowPrivilegeEscalation}'
+    equals: 'false'
+  cleanup:
+  - kubectl delete pod app --ignore-not-found
+- id: configuration-s04
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Disable ServiceAccount token automounting on a pod
+  task: Create a ServiceAccount named 'no-token' with automountServiceAccountToken
+    set to false, and create a pod named 'quiet' running 'busybox' ('sleep 3600')
+    using that ServiceAccount so no API token volume is mounted.
+  hints:
+  - 'Configure Service Accounts for Pods: https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/'
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: ServiceAccount\nmetadata:\n\
+    \  name: no-token\nautomountServiceAccountToken: false\n---\napiVersion: v1\n\
+    kind: Pod\nmetadata:\n  name: quiet\nspec:\n  serviceAccountName: no-token\n \
+    \ containers:\n    - name: busybox\n      image: busybox\n      command: [\"sleep\"\
+    , \"3600\"]\nEOF\n"
+  verify:
+  - cmd: kubectl get sa no-token -o jsonpath='{.automountServiceAccountToken}'
+    equals: 'false'
+  - cmd: kubectl get pod quiet -o jsonpath='{.spec.serviceAccountName}'
+    equals: no-token
+  - cmd: kubectl get pod quiet -o jsonpath='{.spec.volumes[*].name}'
+    not_contains: kube-api-access
+  cleanup:
+  - kubectl delete pod quiet --ignore-not-found
+  - kubectl delete sa no-token --ignore-not-found
+- id: configuration-s05
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Attach an ephemeral debug container to a distroless pod
+  task: A pod named 'distroless' is running in the current namespace without a shell.
+    Use 'kubectl debug' to attach an ephemeral container named 'dbg' using image 'busybox'
+    targeting the pod's container (running 'sleep 3600').
+  hints:
+  - 'Debug Running Pods: https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/'
+  setup:
+  - kubectl run distroless --image=registry.k8s.io/pause:3.10 --dry-run=client -o
+    yaml | kubectl apply -f -
+  - kubectl wait --for=condition=Ready pod/distroless --timeout=60s
+  solution:
+  - kubectl debug distroless --image=busybox --container=dbg --target=distroless --
+    sleep 3600
+  verify:
+  - cmd: kubectl get pod distroless -o jsonpath='{.spec.ephemeralContainers[0].name}'
+    equals: dbg
+  - cmd: kubectl get pod distroless -o jsonpath='{.spec.ephemeralContainers[0].image}'
+    contains: busybox
+  - cmd: kubectl get pod distroless -o jsonpath='{.spec.ephemeralContainers[0].targetContainerName}'
+    equals: distroless
+  cleanup:
+  - kubectl delete pod distroless --ignore-not-found

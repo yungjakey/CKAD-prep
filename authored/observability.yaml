@@ -1,0 +1,267 @@
+# Observability: 18% of the exam, four scoreable exercises upstream.
+# Probes of every kind, plus reading what the cluster is telling you.
+
+- id: observability-a00
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Readiness probe with an HTTP GET
+  task: >-
+    Create a pod named 'ready-http' running nginx with a readiness probe that
+    does an HTTP GET on path '/' and port 80, with initialDelaySeconds 5 and
+    periodSeconds 10. The pod must become Ready.
+  hints:
+    - A readiness probe controls whether the pod receives traffic
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: ready-http
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            readinessProbe:
+              httpGet:
+                path: /
+                port: 80
+              initialDelaySeconds: 5
+              periodSeconds: 10
+      EOF
+  verify:
+    - cmd: kubectl get po ready-http -o jsonpath='{.spec.containers[0].readinessProbe.httpGet.path}'
+      equals: /
+    - cmd: kubectl get po ready-http -o jsonpath='{.spec.containers[0].readinessProbe.initialDelaySeconds}'
+      equals: "5"
+    - cmd: kubectl get po ready-http -o jsonpath='{.spec.containers[0].readinessProbe.periodSeconds}'
+      equals: "10"
+    - cmd: kubectl get po ready-http -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+      equals: "True"
+      timeout: 120
+  cleanup:
+    - kubectl delete po ready-http --ignore-not-found
+
+- id: observability-a01
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Liveness probe with a TCP socket check
+  task: >-
+    Create a pod named 'live-tcp' running nginx with a liveness probe that opens
+    a TCP socket on port 80, with initialDelaySeconds 10, periodSeconds 5 and
+    failureThreshold 3.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: live-tcp
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            livenessProbe:
+              tcpSocket:
+                port: 80
+              initialDelaySeconds: 10
+              periodSeconds: 5
+              failureThreshold: 3
+      EOF
+  verify:
+    - cmd: kubectl get po live-tcp -o jsonpath='{.spec.containers[0].livenessProbe.tcpSocket.port}'
+      equals: "80"
+    - cmd: kubectl get po live-tcp -o jsonpath='{.spec.containers[0].livenessProbe.failureThreshold}'
+      equals: "3"
+    - cmd: kubectl get po live-tcp -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+  cleanup:
+    - kubectl delete po live-tcp --ignore-not-found
+
+- id: observability-a02
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Startup probe protecting a slow-starting container
+  task: >-
+    Create a pod named 'slow-start' running nginx with a startup probe doing an
+    HTTP GET on '/' port 80, failureThreshold 30 and periodSeconds 2, plus a
+    liveness probe on the same endpoint with periodSeconds 5.
+  hints:
+    - A startup probe disables the liveness probe until it first succeeds
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: slow-start
+      spec:
+        containers:
+          - name: nginx
+            image: nginx
+            startupProbe:
+              httpGet:
+                path: /
+                port: 80
+              failureThreshold: 30
+              periodSeconds: 2
+            livenessProbe:
+              httpGet:
+                path: /
+                port: 80
+              periodSeconds: 5
+      EOF
+  verify:
+    - cmd: kubectl get po slow-start -o jsonpath='{.spec.containers[0].startupProbe.failureThreshold}'
+      equals: "30"
+    - cmd: kubectl get po slow-start -o jsonpath='{.spec.containers[0].startupProbe.periodSeconds}'
+      equals: "2"
+    - cmd: kubectl get po slow-start -o jsonpath='{.spec.containers[0].livenessProbe.httpGet.port}'
+      equals: "80"
+    - cmd: kubectl get po slow-start -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+  cleanup:
+    - kubectl delete po slow-start --ignore-not-found
+
+- id: observability-a03
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Readiness and liveness probes on one container
+  task: >-
+    Create a deployment named 'probed' with 2 replicas of nginx, where each
+    container has both a readiness probe (exec 'cat /usr/share/nginx/html/index.html')
+    and a liveness probe (httpGet '/' on port 80). Both replicas must become ready.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: probed
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: probed
+        template:
+          metadata:
+            labels:
+              app: probed
+          spec:
+            containers:
+              - name: nginx
+                image: nginx
+                readinessProbe:
+                  exec:
+                    command: ["cat", "/usr/share/nginx/html/index.html"]
+                livenessProbe:
+                  httpGet:
+                    path: /
+                    port: 80
+      EOF
+    - kubectl rollout status deploy probed --timeout=150s
+  verify:
+    - cmd: kubectl get deploy probed -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.exec.command[0]}'
+      equals: cat
+    - cmd: kubectl get deploy probed -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.httpGet.path}'
+      equals: /
+    - cmd: kubectl get deploy probed -o jsonpath='{.status.readyReplicas}'
+      equals: "2"
+      timeout: 150
+  cleanup:
+    - kubectl delete deploy probed --ignore-not-found
+
+- id: observability-a04
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Diagnose and fix a CrashLoopBackOff
+  task: >-
+    The pod 'crasher' is restarting repeatedly because its command exits
+    immediately. Work out why, then replace it with a pod of the same name whose
+    container stays up by running 'sleep 3600'.
+  hints:
+    - kubectl describe and kubectl logs tell you why a container exits
+  setup:
+    - kubectl run crasher --image=busybox --restart=Always -- /bin/sh -c 'exit 1'
+  solution:
+    - kubectl describe po crasher
+    - kubectl logs crasher --previous
+    - kubectl delete po crasher --wait=true
+    - kubectl run crasher --image=busybox --restart=Always -- /bin/sh -c 'sleep 3600'
+  verify:
+    - cmd: kubectl get po crasher -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl get po crasher -o jsonpath='{.status.containerStatuses[0].restartCount}'
+      matches: '^[0-2]$'
+      timeout: 60
+  cleanup:
+    - kubectl delete po crasher --ignore-not-found
+
+- id: observability-a05
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Capture a container's termination message
+  task: >-
+    Create a pod named 'bye' whose busybox container writes 'finished cleanly'
+    to /dev/termination-log and then exits 0. Set restartPolicy to Never so the
+    pod completes.
+  hints:
+    - The default terminationMessagePath is /dev/termination-log
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: bye
+      spec:
+        restartPolicy: Never
+        containers:
+          - name: busybox
+            image: busybox
+            command: ["/bin/sh", "-c", "echo 'finished cleanly' > /dev/termination-log; exit 0"]
+      EOF
+    - kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/bye --timeout=120s
+  verify:
+    - cmd: kubectl get po bye -o jsonpath='{.status.phase}'
+      equals: Succeeded
+      timeout: 120
+    - cmd: kubectl get po bye -o jsonpath='{.status.containerStatuses[0].state.terminated.message}'
+      contains: finished cleanly
+      timeout: 120
+  cleanup:
+    - kubectl delete po bye --ignore-not-found
+
+- id: observability-a06
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Find the events for a pod that cannot be scheduled
+  task: >-
+    Create a pod named 'toobig' requesting 500Gi of memory so it cannot be
+    scheduled, then confirm from the cluster that it is Pending with a
+    FailedScheduling event.
+  solution:
+    - >-
+      kubectl run toobig --image=nginx --restart=Never
+      --overrides='{"spec":{"containers":[{"name":"toobig","image":"nginx","resources":{"requests":{"memory":"500Gi"}}}]}}'
+    - kubectl describe po toobig
+    - kubectl get events --field-selector involvedObject.name=toobig
+  verify:
+    - cmd: kubectl get po toobig -o jsonpath='{.status.phase}'
+      equals: Pending
+      timeout: 60
+    - cmd: kubectl get events --field-selector involvedObject.name=toobig
+      contains: FailedScheduling
+      timeout: 90
+  cleanup:
+    - kubectl delete po toobig --ignore-not-found

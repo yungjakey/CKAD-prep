@@ -1,0 +1,91 @@
+- id: services_networking-r01
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Restore traffic to an existing web deployment
+  task: >-
+    The existing catalog Service should serve the catalog Deployment on port
+    8080, but its selector and the Deployment's readiness probe are wrong.
+    Update the Service to select pods labelled app=catalog and forward to the
+    named port http. Make the readiness probe request / on that same port.
+    Keep the existing deployment and service names.
+  setup:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: catalog
+      spec:
+        selector:
+          matchLabels:
+            app: catalog
+        template:
+          metadata:
+            labels:
+              app: catalog
+          spec:
+            containers:
+              - name: web
+                image: nginx
+                ports:
+                  - name: http
+                    containerPort: 80
+                readinessProbe:
+                  httpGet:
+                    path: /missing
+                    port: http
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: catalog
+      spec:
+        selector:
+          app: archived
+        ports:
+          - port: 8080
+            targetPort: 8080
+      EOF
+  solution:
+    - kubectl patch svc catalog -p '{"spec":{"selector":{"app":"catalog"},"ports":[{"port":8080,"targetPort":"http"}]}}'
+    - kubectl patch deploy catalog -p '{"spec":{"template":{"spec":{"containers":[{"name":"web","readinessProbe":{"httpGet":{"path":"/","port":"http"}}}]}}}}'
+  verify:
+    - cmd: kubectl get svc catalog -o jsonpath='{.spec.selector.app}:{.spec.ports[0].port}:{.spec.ports[0].targetPort}'
+      equals: catalog:8080:http
+    - cmd: kubectl get deploy catalog -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.httpGet.path}:{.spec.template.spec.containers[0].readinessProbe.httpGet.port}'
+      equals: /:http
+    - cmd: kubectl get endpointslices -l kubernetes.io/service-name=catalog -o jsonpath='{.items[*].endpoints[?(@.conditions.ready==true)].addresses[*]}'
+      not_empty: true
+      timeout: 60
+  cleanup:
+    - kubectl delete svc,deploy catalog --ignore-not-found
+
+- id: configuration-r01
+  domain: configuration
+  domain_name: Configuration
+  weight: 18
+  title: Fit a two-replica workload within a namespace quota
+  task: >-
+    The worker Deployment is scaled to zero. Set the worker container's CPU and
+    memory requests to 100m and 64Mi per replica. Update the team ResourceQuota's
+    request budget to 250m CPU while preserving its 256Mi memory budget. Scale
+    worker to two available replicas.
+  setup:
+    - kubectl create quota team --hard=requests.cpu=120m,requests.memory=256Mi
+    - kubectl create deployment worker --image=nginx --replicas=0
+  solution:
+    - kubectl patch resourcequota team -p '{"spec":{"hard":{"requests.cpu":"250m"}}}'
+    - kubectl set resources deploy worker --requests=cpu=100m,memory=64Mi
+    - kubectl scale deploy worker --replicas=2
+  verify:
+    - cmd: kubectl get resourcequota team -o jsonpath='{.spec.hard.requests\.cpu}:{.spec.hard.requests\.memory}'
+      equals: 250m:256Mi
+    - cmd: kubectl get deploy worker -o jsonpath='{.spec.template.spec.containers[0].resources.requests.cpu}:{.spec.template.spec.containers[0].resources.requests.memory}'
+      equals: 100m:64Mi
+    - cmd: kubectl get deploy worker -o jsonpath='{.spec.replicas}:{.status.availableReplicas}'
+      equals: "2:2"
+      timeout: 60
+  cleanup:
+    - kubectl delete deploy worker --ignore-not-found
+    - kubectl delete resourcequota team --ignore-not-found

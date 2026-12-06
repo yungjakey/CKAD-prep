@@ -1,0 +1,261 @@
+- id: state_persistence-00
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Create busybox pod with two containers, each one will have the image busybox
+    and will run the 'sleep 3600' command. Make both containers mount an emptyDir
+    at '/etc/foo'. Connect to the second busybox, write the first column of '/etc/passwd'
+    file to '/etc/foo/passwd'. Connect to the first busybox and write '/etc/foo/passwd'
+    file to standard output. Delete pod.
+  task: Create busybox pod with two containers, each one will have the image busybox
+    and will run the 'sleep 3600' command. Make both containers mount an emptyDir
+    at '/etc/foo'. Connect to the second busybox, write the first column of '/etc/passwd'
+    file to '/etc/foo/passwd'. Connect to the first busybox and write '/etc/foo/passwd'
+    file to standard output. Delete pod.
+  hints: []
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: busybox\n\
+    spec:\n  containers:\n    - name: busybox\n      image: busybox\n      command:\
+    \ [\"/bin/sh\", \"-c\", \"sleep 3600\"]\n      volumeMounts:\n        - name:\
+    \ myvolume\n          mountPath: /etc/foo\n    - name: busybox2\n      image:\
+    \ busybox\n      command: [\"/bin/sh\", \"-c\", \"sleep 3600\"]\n      volumeMounts:\n\
+    \        - name: myvolume\n          mountPath: /etc/foo\n  volumes:\n    - name:\
+    \ myvolume\n      emptyDir: {}\nEOF\n"
+  - kubectl wait --for=condition=Ready pod/busybox --timeout=120s
+  - kubectl exec busybox -c busybox2 -- /bin/sh -c "cat /etc/passwd | cut -f 1 -d
+    ':' > /etc/foo/passwd"
+  - kubectl exec busybox -c busybox -- cat /etc/foo/passwd
+  verify:
+  - cmd: kubectl get po busybox -o jsonpath='{.spec.volumes[0].emptyDir}'
+    not_empty: true
+  - cmd: kubectl get po busybox -o jsonpath='{.spec.containers[*].volumeMounts[?(@.name=="myvolume")].mountPath}'
+    equals: /etc/foo /etc/foo
+  - cmd: kubectl exec busybox -c busybox -- cat /etc/foo/passwd
+    contains: root
+    timeout: 120
+  cleanup:
+  - kubectl delete po busybox --ignore-not-found
+- id: state_persistence-01
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: 'Create a PersistentVolume of 10Gi, called ''myvolume''. Make it have accessMode
+    of ''ReadWriteOnce'' and ''ReadWriteMany'', storageClassName ''normal'', mounted
+    on hostPath ''/etc/foo''. Save it on pv.yaml, add it to the cluster. Show the
+    PersistentVolumes that exist on the cluster -> Create a PersistentVolumeClaim
+    for this PersistentVolume, called ''mypvc'', a request of 4Gi and an accessMode
+    of ReadWriteOnce, with the storageClassName of normal, and save it on pvc.yaml.
+    Create it on the cluster. Show the PersistentVolumeClaims of the cluster. Show
+    the PersistentVolumes of the cluster -> Create a busybox pod with command ''sleep
+    3600'', save it on pod.yaml. Mount the PersistentVolumeClaim to ''/etc/foo''.
+    Connect to the ''busybox'' pod, and copy the ''/etc/passwd'' file to ''/etc/foo/passwd''
+    -> Create a second pod which is identical with the one you just created (you can
+    easily do it by changing the ''name'' property on pod.yaml). Connect to it and
+    verify that ''/etc/foo'' contains the ''passwd'' file. Delete pods to cleanup.
+    Note: If you can''t see the file from the second pod, can you figure out why?
+    What would you do to fix that?'
+  task: Create a PersistentVolume of 10Gi, called 'myvolume'. Make it have accessMode
+    of 'ReadWriteOnce' and 'ReadWriteMany', storageClassName 'normal', mounted on
+    hostPath '/etc/foo'. Save it on pv.yaml, add it to the cluster. Show the PersistentVolumes
+    that exist on the cluster
+  hints: []
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: PersistentVolume\nmetadata:\n\
+    \  name: myvolume\nspec:\n  storageClassName: normal\n  capacity:\n    storage:\
+    \ 10Gi\n  accessModes:\n    - ReadWriteOnce\n    - ReadWriteMany\n  hostPath:\n\
+    \    path: /etc/foo\nEOF\n"
+  - kubectl get pv
+  verify:
+  - cmd: kubectl get pv myvolume -o jsonpath='{.spec.capacity.storage}'
+    equals: 10Gi
+  - cmd: kubectl get pv myvolume -o jsonpath='{.spec.storageClassName}'
+    equals: normal
+  - cmd: kubectl get pv myvolume -o jsonpath='{.spec.accessModes[*]}'
+    equals: ReadWriteOnce ReadWriteMany
+  - cmd: kubectl get pv myvolume -o jsonpath='{.spec.hostPath.path}'
+    equals: /etc/foo
+  cleanup:
+  - kubectl delete pv myvolume --ignore-not-found
+- id: state_persistence-05
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Create a busybox pod with 'sleep 3600' as arguments. Copy '/etc/passwd' from
+    the pod to your local folder
+  task: Create a busybox pod with 'sleep 3600' as arguments. Copy '/etc/passwd' from
+    the pod to your local folder
+  hints: []
+  setup: []
+  solution:
+  - kubectl run busybox --image=busybox --restart=Never -- sleep 3600
+  - 'kubectl cp busybox:/etc/passwd ./passwd # kubectl cp command'
+  - '# previous command might report an error, feel free to ignore it since copy command
+    works'
+  - cat passwd
+  verify:
+  - cmd: kubectl get po busybox -o jsonpath='{.status.phase}'
+    matches: Running|Succeeded
+    timeout: 90
+  cleanup:
+  - kubectl delete po busybox --ignore-not-found
+- id: state_persistence-g00
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Create a PersistentVolumeClaim and mount it in a Pod
+  task: Create a PersistentVolumeClaim named 'data' requesting '1Gi' with access mode
+    'ReadWriteOnce' using the default storage class. Create a Pod named 'writer' running
+    image 'busybox' that mounts 'data' at '/data', writes 'hello' to '/data/hello.txt',
+    and then sleeps.
+  hints:
+  - https://kubernetes.io/docs/concepts/storage/persistent-volumes/
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-persistent-volume-storage/
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n\
+    \  name: data\nspec:\n  accessModes:\n    - ReadWriteOnce\n  resources:\n    requests:\n\
+    \      storage: 1Gi\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: writer\n\
+    spec:\n  containers:\n    - name: writer\n      image: busybox\n      command:\
+    \ [\"sh\", \"-c\", \"echo hello > /data/hello.txt && sleep 3600\"]\n      volumeMounts:\n\
+    \        - name: data\n          mountPath: /data\n  volumes:\n    - name: data\n\
+    \      persistentVolumeClaim:\n        claimName: data\nEOF\n"
+  verify:
+  - cmd: kubectl get pvc data -o jsonpath='{.status.phase}'
+    equals: Bound
+    timeout: 120
+  - cmd: kubectl get pod writer -o jsonpath='{.status.phase}'
+    equals: Running
+    timeout: 120
+  - cmd: kubectl exec writer -- cat /data/hello.txt
+    equals: hello
+    timeout: 60
+  cleanup:
+  - kubectl delete pod writer --ignore-not-found
+  - kubectl delete pvc data --ignore-not-found
+- id: state_persistence-a00
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Bind a PersistentVolumeClaim to a PersistentVolume and mount it
+  task: Create a PersistentVolume 'pv-data' of 2Gi with storageClassName 'manual',
+    accessMode ReadWriteOnce and hostPath /mnt/data. Create a PersistentVolumeClaim
+    'pvc-data' requesting 1Gi of the same storage class, and a pod 'consumer' (nginx)
+    mounting it at /data.
+  hints:
+  - The claim binds to a volume with a matching storageClassName and enough capacity
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: PersistentVolume\nmetadata:\n\
+    \  name: pv-data\nspec:\n  storageClassName: manual\n  capacity:\n    storage:\
+    \ 2Gi\n  accessModes:\n    - ReadWriteOnce\n  hostPath:\n    path: /mnt/data\n\
+    ---\napiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: pvc-data\n\
+    spec:\n  storageClassName: manual\n  accessModes:\n    - ReadWriteOnce\n  resources:\n\
+    \    requests:\n      storage: 1Gi\n---\napiVersion: v1\nkind: Pod\nmetadata:\n\
+    \  name: consumer\nspec:\n  containers:\n    - name: nginx\n      image: nginx\n\
+    \      volumeMounts:\n        - name: data\n          mountPath: /data\n  volumes:\n\
+    \    - name: data\n      persistentVolumeClaim:\n        claimName: pvc-data\n\
+    EOF\n"
+  verify:
+  - cmd: kubectl get pvc pvc-data -o jsonpath='{.status.phase}'
+    equals: Bound
+    timeout: 120
+  - cmd: kubectl get pvc pvc-data -o jsonpath='{.spec.volumeName}'
+    equals: pv-data
+    timeout: 120
+  - cmd: kubectl get po consumer -o jsonpath='{.spec.volumes[0].persistentVolumeClaim.claimName}'
+    equals: pvc-data
+  - cmd: kubectl get po consumer -o jsonpath='{.status.phase}'
+    equals: Running
+    timeout: 120
+  cleanup:
+  - kubectl delete po consumer --ignore-not-found
+  - kubectl delete pvc pvc-data --ignore-not-found
+  - kubectl delete pv pv-data --ignore-not-found
+- id: state_persistence-a01
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: emptyDir with a size limit
+  task: Create a pod named 'scratch' (busybox, sleep 3600) with an emptyDir volume
+    named 'tmp' limited to 100Mi, mounted at /scratch.
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: scratch\n\
+    spec:\n  containers:\n    - name: busybox\n      image: busybox\n      command:\
+    \ [\"/bin/sh\", \"-c\", \"sleep 3600\"]\n      volumeMounts:\n        - name:\
+    \ tmp\n          mountPath: /scratch\n  volumes:\n    - name: tmp\n      emptyDir:\n\
+    \        sizeLimit: 100Mi\nEOF\n"
+  verify:
+  - cmd: kubectl get po scratch -o jsonpath='{.spec.volumes[0].emptyDir.sizeLimit}'
+    equals: 100Mi
+  - cmd: kubectl get po scratch -o jsonpath='{.spec.containers[0].volumeMounts[?(@.name=="tmp")].mountPath}'
+    equals: /scratch
+  - cmd: kubectl get po scratch -o jsonpath='{.status.phase}'
+    equals: Running
+    timeout: 120
+  cleanup:
+  - kubectl delete po scratch --ignore-not-found
+- id: state_persistence-a02
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Mount one key of a ConfigMap at a specific path with subPath
+  task: Create a ConfigMap 'appcfg' with keys 'app.conf=debug=true' and 'other=ignored'.
+    Create a pod 'cfgpod' (nginx) that mounts only the 'app.conf' key at /etc/app/app.conf
+    using subPath.
+  solution:
+  - kubectl create configmap appcfg --from-literal=app.conf=debug=true --from-literal=other=ignored
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: cfgpod\n\
+    spec:\n  containers:\n    - name: nginx\n      image: nginx\n      volumeMounts:\n\
+    \        - name: cfg\n          mountPath: /etc/app/app.conf\n          subPath:\
+    \ app.conf\n  volumes:\n    - name: cfg\n      configMap:\n        name: appcfg\n\
+    EOF\n"
+  - kubectl wait --for=condition=Ready pod/cfgpod --timeout=120s
+  verify:
+  - cmd: kubectl get po cfgpod -o jsonpath='{.spec.containers[0].volumeMounts[?(@.name=="cfg")].subPath}'
+    equals: app.conf
+  - cmd: kubectl exec cfgpod -- cat /etc/app/app.conf
+    contains: debug=true
+    timeout: 120
+  - cmd: kubectl exec cfgpod -- ls /etc/app
+    not_contains: other
+    timeout: 120
+  cleanup:
+  - kubectl delete po cfgpod --ignore-not-found
+  - kubectl delete cm appcfg --ignore-not-found
+- id: state_persistence-a03
+  domain: state_persistence
+  domain_name: State Persistence
+  weight: 8
+  title: Two pods sharing one ReadWriteMany claim
+  task: Create a PersistentVolume 'pv-shared' of 1Gi, storageClassName 'shared', accessMode
+    ReadWriteMany, hostPath /mnt/shared, and a matching claim 'pvc-shared'. Create
+    two pods 'writer' and 'reader' (both busybox, sleep 3600) mounting the claim at
+    /shared.
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: PersistentVolume\nmetadata:\n\
+    \  name: pv-shared\nspec:\n  storageClassName: shared\n  capacity:\n    storage:\
+    \ 1Gi\n  accessModes:\n    - ReadWriteMany\n  hostPath:\n    path: /mnt/shared\n\
+    ---\napiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: pvc-shared\n\
+    spec:\n  storageClassName: shared\n  accessModes:\n    - ReadWriteMany\n  resources:\n\
+    \    requests:\n      storage: 1Gi\nEOF\n"
+  - "for n in writer reader; do\n  kubectl apply -f - <<EOF\napiVersion: v1\nkind:\
+    \ Pod\nmetadata:\n  name: $n\nspec:\n  containers:\n    - name: busybox\n    \
+    \  image: busybox\n      command: [\"/bin/sh\", \"-c\", \"sleep 3600\"]\n    \
+    \  volumeMounts:\n        - name: shared\n          mountPath: /shared\n  volumes:\n\
+    \    - name: shared\n      persistentVolumeClaim:\n        claimName: pvc-shared\n\
+    EOF\ndone\n"
+  verify:
+  - cmd: kubectl get pvc pvc-shared -o jsonpath='{.status.phase}'
+    equals: Bound
+    timeout: 120
+  - cmd: kubectl get po writer -o jsonpath='{.status.phase}'
+    equals: Running
+    timeout: 120
+  - cmd: kubectl get po reader -o jsonpath='{.status.phase}'
+    equals: Running
+    timeout: 120
+  cleanup:
+  - kubectl delete po writer reader --ignore-not-found
+  - kubectl delete pvc pvc-shared --ignore-not-found
+  - kubectl delete pv pv-shared --ignore-not-found

@@ -1,0 +1,219 @@
+# "Understand API deprecations" is an explicit item under Application
+# Observability and Maintenance, and had no exercises at all. These use the
+# observability domain so they score under the right curriculum area.
+#
+# The cluster refuses the removed versions outright, so each task fails with the
+# error a candidate would actually have to read and fix.
+
+- id: observability-d00
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Fix an Ingress manifest using a removed API version
+  task: >-
+    The file 'ingress-old.yaml' in this directory declares an Ingress with
+    apiVersion extensions/v1beta1, which no longer exists. Rewrite it for the
+    current API and apply it, keeping the name 'legacy', path '/app' routing to
+    service 'app' on port 80.
+  hints:
+    - kubectl api-resources shows the version currently served for each kind
+    - The v1 Ingress moved the backend under backend.service.name and .port.number
+  setup:
+    - kubectl create deployment app --image=nginx --port=80
+    - kubectl expose deployment app --port=80 --name=app
+    - |
+      cat > ingress-old.yaml <<'EOF'
+      apiVersion: extensions/v1beta1
+      kind: Ingress
+      metadata:
+        name: legacy
+      spec:
+        rules:
+          - http:
+              paths:
+                - path: /app
+                  backend:
+                    serviceName: app
+                    servicePort: 80
+      EOF
+  solution:
+    - kubectl api-resources | grep -i ingress
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: legacy
+      spec:
+        rules:
+          - http:
+              paths:
+                - path: /app
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: app
+                      port:
+                        number: 80
+      EOF
+  verify:
+    - cmd: kubectl get ingress legacy -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.name}'
+      equals: app
+    - cmd: kubectl get ingress legacy -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.port.number}'
+      equals: "80"
+    - cmd: kubectl get ingress legacy -o jsonpath='{.spec.rules[0].http.paths[0].path}'
+      equals: /app
+  cleanup:
+    - kubectl delete ingress legacy --ignore-not-found
+    - kubectl delete svc app --ignore-not-found
+    - kubectl delete deploy app --ignore-not-found
+    - rm -f ingress-old.yaml
+
+- id: observability-d01
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Fix a CronJob manifest using a removed API version
+  task: >-
+    'cronjob-old.yaml' declares a CronJob with apiVersion batch/v1beta1, which
+    has been removed. Apply an equivalent CronJob named 'report' on the current
+    API version, schedule '*/5 * * * *', running busybox with the command
+    '/bin/sh -c date'.
+  setup:
+    - |
+      cat > cronjob-old.yaml <<'EOF'
+      apiVersion: batch/v1beta1
+      kind: CronJob
+      metadata:
+        name: report
+      spec:
+        schedule: "*/5 * * * *"
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                restartPolicy: OnFailure
+                containers:
+                  - name: busybox
+                    image: busybox
+                    command: ["/bin/sh", "-c", "date"]
+      EOF
+  solution:
+    - kubectl api-resources | grep -i cronjob
+    - sed 's|batch/v1beta1|batch/v1|' cronjob-old.yaml > cronjob.yaml
+    - kubectl apply -f cronjob.yaml
+  verify:
+    - cmd: kubectl get cj report -o jsonpath='{.spec.schedule}'
+      equals: "*/5 * * * *"
+    - cmd: kubectl get cj report -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].image}'
+      equals: busybox
+  cleanup:
+    - kubectl delete cj report --ignore-not-found
+    - rm -f cronjob-old.yaml cronjob.yaml
+
+- id: observability-d02
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Fix a HorizontalPodAutoscaler on a superseded API version
+  task: >-
+    Create a deployment 'scaler' of nginx, then apply a HorizontalPodAutoscaler
+    named 'scaler' on the version of autoscaling the cluster currently serves,
+    scaling between 2 and 6 replicas at 70% average CPU utilisation.
+  hints:
+    - autoscaling/v2beta1 and v2beta2 are gone; check kubectl api-versions
+  solution:
+    - kubectl create deployment scaler --image=nginx
+    - kubectl api-versions | grep autoscaling
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: scaler
+      spec:
+        scaleTargetRef:
+          apiVersion: apps/v1
+          kind: Deployment
+          name: scaler
+        minReplicas: 2
+        maxReplicas: 6
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: 70
+      EOF
+  verify:
+    - cmd: kubectl get hpa scaler -o jsonpath='{.spec.minReplicas}'
+      equals: "2"
+    - cmd: kubectl get hpa scaler -o jsonpath='{.spec.maxReplicas}'
+      equals: "6"
+    - cmd: kubectl get hpa scaler -o jsonpath='{.spec.metrics[0].resource.target.averageUtilization}'
+      equals: "70"
+  cleanup:
+    - kubectl delete hpa scaler --ignore-not-found
+    - kubectl delete deploy scaler --ignore-not-found
+
+- id: observability-d03
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Record the served API version for several kinds
+  task: >-
+    Write the API version the cluster currently serves for Ingress, CronJob and
+    HorizontalPodAutoscaler into 'versions.txt', one per line, using the cluster
+    itself as the source rather than memory.
+  hints:
+    - kubectl api-resources prints the served version in its APIVERSION column
+  solution:
+    - >-
+      kubectl api-resources | awk '$0 ~ /(^|[[:space:]])ingresses[[:space:]]/ ||
+      $0 ~ /(^|[[:space:]])cronjobs[[:space:]]/ ||
+      $0 ~ /horizontalpodautoscalers/ {print $(NF-2)}' > versions.txt
+    - cat versions.txt
+  verify:
+    - cmd: grep -c networking.k8s.io/v1 versions.txt
+      not_empty: true
+    - cmd: grep -c "batch/v1" versions.txt
+      not_empty: true
+    - cmd: grep -c "autoscaling/v2" versions.txt
+      not_empty: true
+    # the removed versions must not be there
+    - cmd: grep -c "v1beta1" versions.txt
+      rc: 1
+  cleanup:
+    - rm -f versions.txt
+
+- id: observability-d04
+  domain: observability
+  domain_name: Observability
+  weight: 18
+  title: Fix a PodDisruptionBudget on a removed API version
+  task: >-
+    Apply a PodDisruptionBudget named 'web-pdb' on the currently served version
+    of the policy API, requiring at least 1 available pod among pods labelled
+    'app=web'. The old policy/v1beta1 version no longer exists.
+  solution:
+    - kubectl api-resources | grep -i poddisruption
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: web-pdb
+      spec:
+        minAvailable: 1
+        selector:
+          matchLabels:
+            app: web
+      EOF
+  verify:
+    - cmd: kubectl get pdb web-pdb -o jsonpath='{.spec.minAvailable}'
+      equals: "1"
+    - cmd: kubectl get pdb web-pdb -o jsonpath='{.spec.selector.matchLabels.app}'
+      equals: web
+  cleanup:
+    - kubectl delete pdb web-pdb --ignore-not-found

@@ -1,0 +1,169 @@
+# Hand-written corrections for helm.
+#
+# Most of this domain is reference material rather than tasks: the markdown
+# shows syntax with placeholders (`helm install -f myvalues.yaml myredis
+# ./redis`, `helm repo add [NAME] [URL]`) for charts that do not exist. Where a
+# task can be made concrete it is, using a chart created locally by `helm
+# create` so the exercise needs no network. The rest are reading exercises and
+# are marked unscoreable rather than given a check that passes regardless.
+#
+# Helm state (repo list, cache) is per-exercise, so `helm repo add` here does
+# not alter the repos configured on the machine.
+
+helm-00:
+  task: Create a basic Helm chart named chart-test
+  solution:
+    - helm create chart-test
+  verify:
+    - cmd: test -f chart-test/Chart.yaml
+    - cmd: test -f chart-test/values.yaml
+    - cmd: cat chart-test/Chart.yaml
+      contains: chart-test
+  cleanup:
+    - rm -rf chart-test
+
+helm-01:
+  task: >-
+    Install the local chart `chart-test` as a release named myrelease, and
+    confirm it is deployed
+  setup:
+    - helm create chart-test
+  solution:
+    - helm install myrelease ./chart-test --wait --timeout 120s
+  verify:
+    - cmd: helm status myrelease -o json
+      contains: '"status":"deployed"'
+      timeout: 120
+    - cmd: kubectl get deploy -l app.kubernetes.io/instance=myrelease -o name
+      not_empty: true
+      timeout: 120
+  cleanup:
+    - helm uninstall myrelease --ignore-not-found
+    - rm -rf chart-test
+
+# A deterministic pending Helm release cannot be staged cleanly in setup without
+# a backgrounded or stalled install, so there are no pending releases to find.
+helm-02:
+  scoreable: false
+
+helm-03:
+  task: Uninstall the Helm release named myrelease
+  setup:
+    - helm create chart-test
+    - helm install myrelease ./chart-test --wait --timeout 120s
+  solution:
+    - helm uninstall myrelease
+  verify:
+    - cmd: helm status myrelease
+      rc: 1
+    - cmd: helm list -q
+      not_contains: myrelease
+  cleanup:
+    - helm uninstall myrelease --ignore-not-found
+    - rm -rf chart-test
+
+helm-04:
+  task: >-
+    Upgrade the release myrelease to set replicaCount=3, and confirm it is now
+    at revision 2
+  setup:
+    - helm create chart-test
+    - helm install myrelease ./chart-test --wait --timeout 120s
+  solution:
+    - helm upgrade myrelease ./chart-test --set replicaCount=3 --wait --timeout 120s
+  verify:
+    # helm status calls the revision "version"
+    - cmd: helm status myrelease -o json
+      contains: '"version":2'
+      timeout: 120
+    - cmd: kubectl get deploy -l app.kubernetes.io/instance=myrelease -o jsonpath='{.items[0].spec.replicas}'
+      equals: "3"
+      timeout: 120
+  cleanup:
+    - helm uninstall myrelease --ignore-not-found
+    - rm -rf chart-test
+
+helm-05:
+  scoreable: true
+  task: >-
+    List the configured Helm repositories and write their names to repos.txt
+    in this directory (one per line; needs network)
+  setup:
+    - helm repo add bitnami https://charts.bitnami.com/bitnami
+  solution:
+    - helm repo list | awk 'NR>1 {print $1}' > repos.txt
+  verify:
+    - cmd: test -s repos.txt
+    - cmd: test "$(helm repo list | awk 'NR>1 {print $1}' | sort)" = "$(sort repos.txt)"
+  cleanup:
+    - helm repo remove bitnami 2>/dev/null || true
+    - rm -f repos.txt
+
+helm-06:
+  scoreable: true
+  task: >-
+    Download and untar the 'bitnami/nginx' Helm chart into this directory
+    (needs network)
+  setup:
+    - helm repo add bitnami https://charts.bitnami.com/bitnami
+  solution:
+    - helm pull --untar bitnami/nginx
+  verify:
+    - cmd: test -f nginx/Chart.yaml
+    - cmd: 'grep -q "name: nginx" nginx/Chart.yaml'
+  cleanup:
+    - rm -rf nginx
+    - helm repo remove bitnami 2>/dev/null || true
+
+helm-07:
+  task: Add the Bitnami repo at https://charts.bitnami.com/bitnami to Helm (needs network)
+  # The exercise's repo list is seeded from the user's, which usually already
+  # has bitnami -- without removing it first the check passes having done
+  # nothing.
+  setup:
+    - helm repo remove bitnami 2>/dev/null || true
+  solution:
+    - helm repo add bitnami https://charts.bitnami.com/bitnami
+  verify:
+    - cmd: helm repo list -o json
+      contains: bitnami
+  cleanup:
+    - helm repo remove bitnami 2>/dev/null || true
+
+helm-08:
+  scoreable: true
+  task: >-
+    Write the contents of the values.yaml file of the 'bitnami/node' chart to
+    values.yaml in this directory (needs network)
+  setup:
+    - helm repo add bitnami https://charts.bitnami.com/bitnami
+  solution:
+    - helm show values bitnami/node > values.yaml
+  verify:
+    - cmd: test -s values.yaml
+    - cmd: test "$(helm show values bitnami/node)" = "$(cat values.yaml)"
+  cleanup:
+    - helm repo remove bitnami 2>/dev/null || true
+    - rm -f values.yaml
+
+helm-09:
+  scoreable: true
+  task: >-
+    Install the local chart 'chart-test' as a release named mynode setting
+    replicaCount to 5
+  setup:
+    - helm create chart-test
+  solution:
+    - helm install mynode ./chart-test --set replicaCount=5
+  verify:
+    - cmd: helm status mynode -o json
+      contains: '"status":"deployed"'
+      timeout: 120
+    - cmd: helm get values mynode -o json
+      contains: '"replicaCount":5'
+    - cmd: kubectl get deploy -l app.kubernetes.io/instance=mynode -o jsonpath='{.items[0].spec.replicas}'
+      equals: "5"
+      timeout: 120
+  cleanup:
+    - helm uninstall mynode --ignore-not-found
+    - rm -rf chart-test

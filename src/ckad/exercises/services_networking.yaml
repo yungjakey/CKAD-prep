@@ -1,0 +1,584 @@
+- id: services_networking-00
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Create a pod with image nginx called nginx and expose its port 80 -> Confirm
+    that ClusterIP has been created. Also check endpoints
+  task: Create a pod with image nginx called nginx and expose its port 80
+  hints: []
+  setup: []
+  solution:
+  - kubectl run nginx --image=nginx --restart=Never --port=80 --expose
+  - '# observe that a pod as well as a service are created'
+  - '# Then: Confirm that ClusterIP has been created. Also check endpoints'
+  - 'kubectl get svc nginx # services'
+  - 'kubectl get ep # endpoints'
+  verify:
+  - cmd: kubectl get po nginx -o jsonpath='{.spec.containers[0].ports[0].containerPort}'
+    equals: '80'
+  - cmd: kubectl get svc nginx -o jsonpath='{.spec.ports[0].port}'
+    equals: '80'
+  - cmd: kubectl get endpoints nginx -o jsonpath='{.subsets[0].addresses[0].ip}'
+    not_empty: true
+    timeout: 90
+  cleanup:
+  - kubectl delete po nginx --ignore-not-found
+  - kubectl delete svc nginx --ignore-not-found
+- id: services_networking-02
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Get service's ClusterIP, create a temp busybox pod and 'hit' that IP with
+    wget
+  task: Get the 'nginx' service's ClusterIP, create a temporary busybox pod to fetch
+    its response with wget, and write the response to nginx-response.txt in this directory
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx --port=80
+  - kubectl expose deployment nginx --port=80 --name=nginx
+  - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+  - IP=$(kubectl get svc nginx -o jsonpath='{.spec.clusterIP}')
+  - kubectl run busybox --rm --image=busybox -i --restart=Never -- wget -qO- "$IP:80"
+    --timeout=5 > nginx-response.txt
+  verify:
+  - cmd: test -s nginx-response.txt && grep -q "Welcome to nginx!" nginx-response.txt
+  cleanup:
+  - kubectl delete po busybox --ignore-not-found
+  - kubectl delete svc nginx --ignore-not-found
+  - kubectl delete deploy nginx --ignore-not-found
+  - rm -f nginx-response.txt
+  scoreable: true
+- id: services_networking-03
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Convert the ClusterIP to NodePort for the same service and find the NodePort
+    port. Hit service using Node's IP. Delete the service and the pod at the end.
+  task: Convert the ClusterIP service 'nginx' to a NodePort service
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx --port=80
+  - kubectl expose deployment nginx --port=80 --name=nginx
+  solution:
+  - kubectl patch svc nginx -p '{"spec":{"type":"NodePort"}}'
+  verify:
+  - cmd: kubectl get svc nginx -o jsonpath='{.spec.type}'
+    equals: NodePort
+  - cmd: kubectl get svc nginx -o jsonpath='{.spec.ports[0].nodePort}'
+    not_empty: true
+  cleanup:
+  - kubectl delete svc nginx --ignore-not-found
+  - kubectl delete deploy nginx --ignore-not-found
+- id: services_networking-04
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Create a deployment called foo using image 'dgkanatsios/simpleapp' (a simple
+    server that returns hostname) and 3 replicas. Label it as 'app=foo'. Declare that
+    containers in this pod will accept traffic on port 8080 (do NOT create a service
+    yet) -> Get the pod IPs. Create a temp busybox pod and try hitting them on port
+    8080 -> Create a service that exposes the deployment on port 6262. Verify its
+    existence, check the endpoints
+  task: Create a deployment called foo using image 'dgkanatsios/simpleapp' (a simple
+    server that returns hostname) and 3 replicas. Label it as 'app=foo'. Declare that
+    containers in this pod will accept traffic on port 8080 (do NOT create a service
+    yet)
+  hints: []
+  setup: []
+  solution:
+  - kubectl create deploy foo --image=dgkanatsios/simpleapp --port=8080 --replicas=3
+  - 'kubectl label deployment foo --overwrite app=foo #This is optional since kubectl
+    create deploy foo will create label app=foo by default'
+  - '# Then: Get the pod IPs. Create a temp busybox pod and try hitting them on port
+    8080'
+  - 'kubectl get pods -l app=foo -o wide # ''wide'' will show pod IPs'
+  - kubectl run busybox --image=busybox --restart=Never -it --rm -- sh
+  - 'wget -O- <POD_IP>:8080 # do not try with pod name, will not work'
+  - '# try hitting all IPs generated after running 1st command to confirm that hostname
+    is different'
+  - '# or'
+  - kubectl get po -o wide -l app=foo | awk '{print $6}' | grep -v IP | xargs -L1
+    -I '{}' kubectl run --rm -ti tmp --restart=Never --image=busybox -- wget -O- http://\{\}:8080
+  - '# or'
+  - kubectl get po -l app=foo -o jsonpath='{range .items[*]}{.status.podIP}{"\n"}{end}'
+    | xargs -L1 -I '{}' kubectl run --rm -ti tmp --restart=Never --image=busybox --
+    wget -O- http://\{\}:8080
+  - '# Then: Create a service that exposes the deployment on port 6262. Verify its
+    existence, check the endpoints'
+  - kubectl expose deploy foo --port=6262 --target-port=8080
+  - 'kubectl get service foo # you will see ClusterIP as well as port 6262'
+  - 'kubectl get endpoints foo # you will see the IPs of the three replica pods, listening
+    on port 8080'
+  verify:
+  - cmd: kubectl get deploy foo -o jsonpath='{.status.readyReplicas}'
+    matches: ^[1-9]
+    timeout: 120
+  - cmd: 'kubectl get pods -l app=foo -o wide # ''wide'' will show pod IPs'
+    not_empty: true
+  - cmd: kubectl get po -o wide -l app=foo | awk '{print $6}' | grep -v IP | xargs
+      -L1 -I '{}' kubectl run --rm -ti tmp --restart=Never --image=busybox -- wget
+      -O- http://\{\}:8080
+    not_empty: true
+  - cmd: kubectl get po -l app=foo -o jsonpath='{range .items[*]}{.status.podIP}{"\n"}{end}'
+      | xargs -L1 -I '{}' kubectl run --rm -ti tmp --restart=Never --image=busybox
+      -- wget -O- http://\{\}:8080
+    not_empty: true
+  - cmd: 'kubectl get service foo # you will see ClusterIP as well as port 6262'
+  - cmd: 'kubectl get endpoints foo # you will see the IPs of the three replica pods,
+      listening on port 8080'
+  cleanup:
+  - kubectl delete deploy foo --ignore-not-found
+  - echo 'No cleanup needed'
+- id: services_networking-07
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Create a temp busybox pod and connect via wget to foo service. Verify that
+    each time there's a different hostname returned. Delete deployment and services
+    to cleanup the cluster
+  task: Create a temporary busybox pod to connect via wget to the 'foo' service on
+    port 6262 multiple times, and write the returned hostnames to hostnames.txt in
+    this directory
+  hints: []
+  setup:
+  - kubectl create deploy foo --image=dgkanatsios/simpleapp --port=8080 --replicas=3
+  - kubectl patch deploy foo --type=json -p='[{"op":"add","path":"/spec/template/spec/containers/0/readinessProbe","value":{"tcpSocket":{"port":8080},"periodSeconds":2}}]'
+  - kubectl expose deploy foo --port=6262 --target-port=8080
+  - kubectl rollout status deploy foo --timeout=120s
+  solution:
+  - kubectl run busybox --image=busybox -i --rm --restart=Never -- /bin/sh -c 'for
+    i in $(seq 1 20); do wget -qO- foo:6262 --timeout=5; echo; done' > hostnames.txt
+  verify:
+  - cmd: test -s hostnames.txt && [ "$(for p in $(kubectl get po -l app=foo --no-headers
+      -o custom-columns=NAME:.metadata.name); do grep -F -q "$p" hostnames.txt &&
+      echo "$p"; done | wc -l)" -ge 2 ]
+  cleanup:
+  - kubectl delete po busybox --ignore-not-found
+  - kubectl delete svc foo --ignore-not-found
+  - kubectl delete deploy foo --ignore-not-found
+  - rm -f hostnames.txt
+  scoreable: true
+- id: services_networking-08
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: 'Create an nginx deployment of 2 replicas, expose it via a ClusterIP service
+    on port 80. Create a NetworkPolicy so that only pods with labels ''access: granted''
+    can access the pods in this deployment and apply it'
+  task: 'Create an nginx deployment of 2 replicas, expose it via a ClusterIP service
+    on port 80. Create a NetworkPolicy so that only pods with labels ''access: granted''
+    can access the pods in this deployment and apply it'
+  hints:
+  - 'Network Policies: https://kubernetes.io/docs/concepts/services-networking/network-policies/'
+  setup: []
+  solution:
+  - kubectl create deployment nginx --image=nginx --replicas=2
+  - kubectl expose deployment nginx --port=80
+  - "kubectl apply -f - <<'EOF'\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n\
+    metadata:\n  name: access-nginx\nspec:\n  podSelector:\n    matchLabels:\n   \
+    \   app: nginx\n  ingress:\n    - from:\n        - podSelector:\n            matchLabels:\n\
+    \              access: granted\nEOF\n"
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.replicas}'
+    equals: '2'
+  - cmd: kubectl get svc nginx -o jsonpath='{.spec.ports[0].port}'
+    equals: '80'
+  - cmd: kubectl get netpol access-nginx -o jsonpath='{.spec.podSelector.matchLabels.app}'
+    equals: nginx
+  - cmd: kubectl get netpol access-nginx -o jsonpath='{.spec.ingress[0].from[0].podSelector.matchLabels.access}'
+    equals: granted
+  cleanup:
+  - kubectl delete netpol access-nginx --ignore-not-found
+  - kubectl delete svc nginx --ignore-not-found
+  - kubectl delete deploy nginx --ignore-not-found
+- id: services_networking-09
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Create an Ingress resource to expose an existing service using HTTP path
+    routing
+  task: Create an Ingress resource to expose an existing service using HTTP path routing
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx --port=80
+  - kubectl expose deployment nginx --port=80 --name=nginx
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: networking.k8s.io/v1\nkind: Ingress\n\
+    metadata:\n  name: nginx-ingress\nspec:\n  rules:\n    - http:\n        paths:\n\
+    \          - path: /nginx\n            pathType: Prefix\n            backend:\n\
+    \              service:\n                name: nginx\n                port:\n\
+    \                  number: 80\nEOF\n"
+  verify:
+  - cmd: kubectl get ingress nginx-ingress -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.name}'
+    equals: nginx
+  - cmd: kubectl get ingress nginx-ingress -o jsonpath='{.spec.rules[0].http.paths[0].path}'
+    equals: /nginx
+  - cmd: kubectl get ingress nginx-ingress -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.port.number}'
+    equals: '80'
+  cleanup:
+  - kubectl delete ingress nginx-ingress --ignore-not-found
+  - kubectl delete svc nginx --ignore-not-found
+  - kubectl delete deploy nginx --ignore-not-found
+- id: services_networking-g00
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Fix a Service selector mismatch so endpoints are populated
+  task: A Deployment 'api' (image 'nginx', pod label 'app=api') and a Service 'api'
+    already exist, but Service 'api' uses the wrong selector ('app=apl') and has no
+    endpoints. Update Service 'api' so its selector is 'app=api' and it has endpoints.
+  hints:
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+  - https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/
+  setup:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: api\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app:\
+    \ api\n  template:\n    metadata:\n      labels:\n        app: api\n    spec:\n\
+    \      containers:\n        - name: nginx\n          image: nginx\n          ports:\n\
+    \            - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n\
+    \  name: api\nspec:\n  selector:\n    app: apl\n  ports:\n    - port: 80\n   \
+    \   targetPort: 80\nEOF\n"
+  solution:
+  - kubectl patch svc api -p '{"spec":{"selector":{"app":"api"}}}'
+  verify:
+  - cmd: kubectl get svc api -o jsonpath='{.spec.selector.app}'
+    equals: api
+  - cmd: kubectl get endpoints api -o jsonpath='{.subsets[0].addresses[0].ip}'
+    not_empty: true
+    timeout: 90
+  cleanup:
+  - kubectl delete svc api --ignore-not-found
+  - kubectl delete deploy api --ignore-not-found
+- id: services_networking-g01
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Create an Ingress routing a host and path to a Service
+  task: 'A Deployment ''cart'' and Service ''cart'' (port 80) already exist. Create
+    an Ingress named ''shop'' with ''ingressClassName: nginx'' routing host ''shop.local''
+    and path ''/cart'' (''pathType: Prefix'') to Service ''cart'' on port 80.'
+  hints:
+  - https://kubernetes.io/docs/concepts/services-networking/ingress/
+  setup:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: cart\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app:\
+    \ cart\n  template:\n    metadata:\n      labels:\n        app: cart\n    spec:\n\
+    \      containers:\n        - name: nginx\n          image: nginx\n          ports:\n\
+    \            - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n\
+    \  name: cart\nspec:\n  selector:\n    app: cart\n  ports:\n    - port: 80\n \
+    \     targetPort: 80\nEOF\n"
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: networking.k8s.io/v1\nkind: Ingress\n\
+    metadata:\n  name: shop\nspec:\n  ingressClassName: nginx\n  rules:\n    - host:\
+    \ shop.local\n      http:\n        paths:\n          - path: /cart\n         \
+    \   pathType: Prefix\n            backend:\n              service:\n         \
+    \       name: cart\n                port:\n                  number: 80\nEOF\n"
+  verify:
+  - cmd: kubectl get ingress shop -o jsonpath='{.spec.ingressClassName}'
+    equals: nginx
+  - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].host}'
+    equals: shop.local
+  - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].http.paths[0].path}'
+    equals: /cart
+  - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].http.paths[0].pathType}'
+    equals: Prefix
+  - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.name}'
+    equals: cart
+  - cmd: kubectl get ingress shop -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.port.number}'
+    equals: '80'
+  cleanup:
+  - kubectl delete ingress shop --ignore-not-found
+  - kubectl delete svc cart --ignore-not-found
+  - kubectl delete deploy cart --ignore-not-found
+- id: services_networking-g02
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Create default-deny-egress and allow-dns NetworkPolicies
+  task: In the current namespace, create a NetworkPolicy named 'default-deny-egress'
+    that selects all pods and denies all egress traffic, and a NetworkPolicy named
+    'allow-dns' selecting all pods that allows egress to UDP and TCP port 53.
+  hints:
+  - https://kubernetes.io/docs/concepts/services-networking/network-policies/
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n\
+    metadata:\n  name: default-deny-egress\nspec:\n  podSelector: {}\n  policyTypes:\n\
+    \    - Egress\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n\
+    \  name: allow-dns\nspec:\n  podSelector: {}\n  policyTypes:\n    - Egress\n \
+    \ egress:\n    - ports:\n        - protocol: UDP\n          port: 53\n       \
+    \ - protocol: TCP\n          port: 53\nEOF\n"
+  verify:
+  - cmd: kubectl get networkpolicy default-deny-egress -o jsonpath='{.spec.policyTypes[*]}'
+    equals: Egress
+  - cmd: kubectl get networkpolicy default-deny-egress -o jsonpath='{.spec.egress}'
+    empty: true
+  - cmd: kubectl get networkpolicy allow-dns -o jsonpath='{.spec.policyTypes[*]}'
+    equals: Egress
+  - cmd: kubectl get networkpolicy allow-dns -o jsonpath='{range .spec.egress[0].ports[*]}{.protocol}:{.port}
+      {end}'
+    contains: UDP:53
+  - cmd: kubectl get networkpolicy allow-dns -o jsonpath='{range .spec.egress[0].ports[*]}{.protocol}:{.port}
+      {end}'
+    contains: TCP:53
+  cleanup:
+  - kubectl delete networkpolicy default-deny-egress allow-dns --ignore-not-found
+- id: services_networking-r01
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Restore traffic to an existing web deployment
+  task: The existing catalog Service should serve the catalog Deployment on port 8080,
+    but its selector and the Deployment's readiness probe are wrong. Update the Service
+    to select pods labelled app=catalog and forward to the named port http. Make the
+    readiness probe request / on that same port. Keep the existing deployment and
+    service names.
+  setup:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: catalog\nspec:\n  selector:\n    matchLabels:\n      app: catalog\n \
+    \ template:\n    metadata:\n      labels:\n        app: catalog\n    spec:\n \
+    \     containers:\n        - name: web\n          image: nginx\n          ports:\n\
+    \            - name: http\n              containerPort: 80\n          readinessProbe:\n\
+    \            httpGet:\n              path: /missing\n              port: http\n\
+    ---\napiVersion: v1\nkind: Service\nmetadata:\n  name: catalog\nspec:\n  selector:\n\
+    \    app: archived\n  ports:\n    - port: 8080\n      targetPort: 8080\nEOF\n"
+  solution:
+  - kubectl patch svc catalog -p '{"spec":{"selector":{"app":"catalog"},"ports":[{"port":8080,"targetPort":"http"}]}}'
+  - kubectl patch deploy catalog -p '{"spec":{"template":{"spec":{"containers":[{"name":"web","readinessProbe":{"httpGet":{"path":"/","port":"http"}}}]}}}}'
+  verify:
+  - cmd: kubectl get svc catalog -o jsonpath='{.spec.selector.app}:{.spec.ports[0].port}:{.spec.ports[0].targetPort}'
+    equals: catalog:8080:http
+  - cmd: kubectl get deploy catalog -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.httpGet.path}:{.spec.template.spec.containers[0].readinessProbe.httpGet.port}'
+    equals: /:http
+  - cmd: kubectl get endpointslices -l kubernetes.io/service-name=catalog -o jsonpath='{.items[*].endpoints[?(@.conditions.ready==true)].addresses[*]}'
+    not_empty: true
+    timeout: 60
+  cleanup:
+  - kubectl delete svc,deploy catalog --ignore-not-found
+- id: services_networking-a00
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Expose a deployment with a NodePort on a fixed port
+  task: Create a deployment 'shop' with 2 replicas of nginx exposing container port
+    80, then expose it as a NodePort service named 'shop' on port 80 with nodePort
+    30080.
+  solution:
+  - kubectl create deployment shop --image=nginx --replicas=2 --port=80
+  - kubectl expose deployment shop --name=shop --port=80 --type=NodePort
+  - kubectl patch svc shop -p '{"spec":{"ports":[{"port":80,"nodePort":30080}]}}'
+  verify:
+  - cmd: kubectl get svc shop -o jsonpath='{.spec.type}'
+    equals: NodePort
+  - cmd: kubectl get svc shop -o jsonpath='{.spec.ports[0].nodePort}'
+    equals: '30080'
+  - cmd: kubectl get endpoints shop -o jsonpath='{.subsets[0].addresses[*].ip}'
+    not_empty: true
+    timeout: 120
+  cleanup:
+  - kubectl delete svc shop --ignore-not-found
+  - kubectl delete deploy shop --ignore-not-found
+- id: services_networking-a01
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Service targeting a named container port
+  task: Create a deployment 'api' of nginx whose container port 80 is named 'http',
+    and a ClusterIP service 'api' on port 8080 whose targetPort refers to the port
+    by the name 'http'.
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: api\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n      app:\
+    \ api\n  template:\n    metadata:\n      labels:\n        app: api\n    spec:\n\
+    \      containers:\n        - name: nginx\n          image: nginx\n          ports:\n\
+    \            - name: http\n              containerPort: 80\n---\napiVersion: v1\n\
+    kind: Service\nmetadata:\n  name: api\nspec:\n  selector:\n    app: api\n  ports:\n\
+    \    - port: 8080\n      targetPort: http\nEOF\n"
+  verify:
+  - cmd: kubectl get svc api -o jsonpath='{.spec.ports[0].targetPort}'
+    equals: http
+  - cmd: kubectl get svc api -o jsonpath='{.spec.ports[0].port}'
+    equals: '8080'
+  - cmd: kubectl get deploy api -o jsonpath='{.spec.template.spec.containers[0].ports[0].name}'
+    equals: http
+  - cmd: kubectl get endpoints api -o jsonpath='{.subsets[0].addresses[*].ip}'
+    not_empty: true
+    timeout: 120
+  cleanup:
+  - kubectl delete svc api --ignore-not-found
+  - kubectl delete deploy api --ignore-not-found
+- id: services_networking-a02
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Headless service for direct pod addressing
+  task: Create a deployment 'db' with 2 replicas of nginx and a headless service named
+    'db' (clusterIP None) on port 80 selecting those pods.
+  hints:
+  - A headless service has clusterIP set to None and returns pod IPs from DNS
+  solution:
+  - kubectl create deployment db --image=nginx --replicas=2 --port=80
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Service\nmetadata:\n  name:\
+    \ db\nspec:\n  clusterIP: None\n  selector:\n    app: db\n  ports:\n    - port:\
+    \ 80\nEOF\n"
+  verify:
+  - cmd: kubectl get svc db -o jsonpath='{.spec.clusterIP}'
+    equals: None
+  - cmd: kubectl get endpoints db -o jsonpath='{.subsets[0].addresses[*].ip}'
+    not_empty: true
+    timeout: 120
+  cleanup:
+  - kubectl delete svc db --ignore-not-found
+  - kubectl delete deploy db --ignore-not-found
+- id: services_networking-a03
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Default-deny ingress NetworkPolicy for a namespace
+  task: Create a NetworkPolicy named 'default-deny' that denies all ingress traffic
+    to every pod in the namespace, by selecting all pods and declaring an Ingress
+    policy type with no rules.
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n\
+    metadata:\n  name: default-deny\nspec:\n  podSelector: {}\n  policyTypes:\n  \
+    \  - Ingress\nEOF\n"
+  verify:
+  - cmd: kubectl get netpol default-deny -o jsonpath='{.spec.policyTypes[0]}'
+    equals: Ingress
+  - cmd: kubectl get netpol default-deny -o jsonpath='{.spec.podSelector}'
+    equals: '{}'
+  - cmd: kubectl get netpol default-deny -o jsonpath='{.spec.ingress}'
+    empty: true
+  cleanup:
+  - kubectl delete netpol default-deny --ignore-not-found
+- id: services_networking-a04
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: NetworkPolicy restricting egress to one port
+  task: Create a NetworkPolicy named 'egress-dns' that applies to pods labelled 'app=client'
+    and allows egress only to TCP and UDP port 53.
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n\
+    metadata:\n  name: egress-dns\nspec:\n  podSelector:\n    matchLabels:\n     \
+    \ app: client\n  policyTypes:\n    - Egress\n  egress:\n    - ports:\n       \
+    \ - protocol: TCP\n          port: 53\n        - protocol: UDP\n          port:\
+    \ 53\nEOF\n"
+  verify:
+  - cmd: kubectl get netpol egress-dns -o jsonpath='{.spec.policyTypes[0]}'
+    equals: Egress
+  - cmd: kubectl get netpol egress-dns -o jsonpath='{.spec.podSelector.matchLabels.app}'
+    equals: client
+  - cmd: kubectl get netpol egress-dns -o jsonpath='{.spec.egress[0].ports[*].port}'
+    equals: 53 53
+  cleanup:
+  - kubectl delete netpol egress-dns --ignore-not-found
+- id: services_networking-a05
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: NetworkPolicy allowing traffic from one namespace
+  task: Create a namespace 'trusted' labelled 'team=trusted'. In the current namespace
+    create a NetworkPolicy 'from-trusted' that allows ingress to pods labelled 'app=web'
+    only from pods in namespaces labelled 'team=trusted'.
+  setup:
+  - kubectl delete ns trusted --ignore-not-found --wait=true --timeout=60s
+  solution:
+  - kubectl create ns trusted
+  - kubectl label ns trusted team=trusted --overwrite
+  - "kubectl apply -f - <<'EOF'\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n\
+    metadata:\n  name: from-trusted\nspec:\n  podSelector:\n    matchLabels:\n   \
+    \   app: web\n  policyTypes:\n    - Ingress\n  ingress:\n    - from:\n       \
+    \ - namespaceSelector:\n            matchLabels:\n              team: trusted\n\
+    EOF\n"
+  verify:
+  - cmd: kubectl get netpol from-trusted -o jsonpath='{.spec.ingress[0].from[0].namespaceSelector.matchLabels.team}'
+    equals: trusted
+  - cmd: kubectl get netpol from-trusted -o jsonpath='{.spec.podSelector.matchLabels.app}'
+    equals: web
+  - cmd: kubectl get ns trusted -o jsonpath='{.metadata.labels.team}'
+    equals: trusted
+  cleanup:
+  - kubectl delete netpol from-trusted --ignore-not-found
+  - kubectl delete ns trusted --ignore-not-found --wait=false
+- id: services_networking-a06
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Ingress routing two paths to two services
+  task: Create deployments 'blue' and 'green' (nginx, port 80) each exposed by a ClusterIP
+    service of the same name, and an Ingress 'colours' routing path /blue to the blue
+    service and /green to the green service, both on port 80.
+  solution:
+  - kubectl create deployment blue --image=nginx --port=80
+  - kubectl create deployment green --image=nginx --port=80
+  - kubectl expose deployment blue --port=80 --name=blue
+  - kubectl expose deployment green --port=80 --name=green
+  - "kubectl apply -f - <<'EOF'\napiVersion: networking.k8s.io/v1\nkind: Ingress\n\
+    metadata:\n  name: colours\nspec:\n  rules:\n    - http:\n        paths:\n   \
+    \       - path: /blue\n            pathType: Prefix\n            backend:\n  \
+    \            service:\n                name: blue\n                port:\n   \
+    \               number: 80\n          - path: /green\n            pathType: Prefix\n\
+    \            backend:\n              service:\n                name: green\n \
+    \               port:\n                  number: 80\nEOF\n"
+  verify:
+  - cmd: kubectl get ingress colours -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.name}'
+    equals: blue
+  - cmd: kubectl get ingress colours -o jsonpath='{.spec.rules[0].http.paths[1].backend.service.name}'
+    equals: green
+  - cmd: kubectl get ingress colours -o jsonpath='{.spec.rules[0].http.paths[*].path}'
+    equals: /blue /green
+  cleanup:
+  - kubectl delete ingress colours --ignore-not-found
+  - kubectl delete svc blue green --ignore-not-found
+  - kubectl delete deploy blue green --ignore-not-found
+- id: services_networking-a07
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Troubleshoot a service whose selector matches nothing
+  task: The service 'broken' has no endpoints because its selector does not match
+    its deployment's pods. Find the mismatch and fix the service so it selects the
+    pods of deployment 'broken'.
+  hints:
+  - kubectl get endpoints shows an empty set when the selector matches no pods
+  setup:
+  - kubectl create deployment broken --image=nginx --port=80
+  - kubectl expose deployment broken --port=80 --name=broken
+  - kubectl patch svc broken -p '{"spec":{"selector":{"app":"wrong"}}}'
+  solution:
+  - kubectl get endpoints broken
+  - kubectl describe svc broken
+  - kubectl patch svc broken -p '{"spec":{"selector":{"app":"broken"}}}'
+  verify:
+  - cmd: kubectl get svc broken -o jsonpath='{.spec.selector.app}'
+    equals: broken
+  - cmd: kubectl get endpoints broken -o jsonpath='{.subsets[0].addresses[0].ip}'
+    not_empty: true
+    timeout: 120
+  cleanup:
+  - kubectl delete svc broken --ignore-not-found
+  - kubectl delete deploy broken --ignore-not-found
+- id: services_networking-a08
+  domain: services_networking
+  domain_name: Services & Networking
+  weight: 13
+  title: Multi-port service
+  task: 'Create a deployment ''multi'' of nginx and a ClusterIP service ''multi''
+    exposing two named ports: ''web'' on 80 and ''metrics'' on 9090, both targeting
+    container port 80.'
+  solution:
+  - kubectl create deployment multi --image=nginx --port=80
+  - "kubectl apply -f - <<'EOF'\napiVersion: v1\nkind: Service\nmetadata:\n  name:\
+    \ multi\nspec:\n  selector:\n    app: multi\n  ports:\n    - name: web\n     \
+    \ port: 80\n      targetPort: 80\n    - name: metrics\n      port: 9090\n    \
+    \  targetPort: 80\nEOF\n"
+  verify:
+  - cmd: kubectl get svc multi -o jsonpath='{.spec.ports[*].name}'
+    equals: web metrics
+  - cmd: kubectl get svc multi -o jsonpath='{.spec.ports[*].port}'
+    equals: 80 9090
+  cleanup:
+  - kubectl delete svc multi --ignore-not-found
+  - kubectl delete deploy multi --ignore-not-found

@@ -1,0 +1,84 @@
+- id: crd-01
+  domain: crd
+  domain_name: Custom Resource Definitions
+  weight: 0
+  title: Create the CRD resource in the K8S API
+  task: Create a CustomResourceDefinition named 'operators.stable.example.com' in
+    the cluster
+  hints: []
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\n\
+    metadata:\n  name: operators.stable.example.com\nspec:\n  group: stable.example.com\n\
+    \  scope: Namespaced\n  names:\n    plural: operators\n    singular: operator\n\
+    \    kind: Operator\n  versions:\n    - name: v1\n      served: true\n      storage:\
+    \ true\n      schema:\n        openAPIV3Schema:\n          type: object\n    \
+    \      properties:\n            spec:\n              type: object\n          \
+    \    properties:\n                email:\n                  type: string\n   \
+    \             name:\n                  type: string\nEOF\n"
+  verify:
+  - cmd: kubectl get crd operators.stable.example.com -o jsonpath='{.spec.names.kind}'
+    equals: Operator
+    timeout: 60
+  cleanup:
+  - kubectl delete crd operators.stable.example.com --ignore-not-found
+- id: crd-02
+  domain: crd
+  domain_name: Custom Resource Definitions
+  weight: 0
+  title: Create custom object from the CRD
+  task: Create a custom object of kind Operator named 'operator-sample'
+  hints: []
+  setup:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\n\
+    metadata:\n  name: operators.stable.example.com\nspec:\n  group: stable.example.com\n\
+    \  scope: Namespaced\n  names:\n    plural: operators\n    singular: operator\n\
+    \    kind: Operator\n  versions:\n    - name: v1\n      served: true\n      storage:\
+    \ true\n      schema:\n        openAPIV3Schema:\n          type: object\n    \
+    \      properties:\n            spec:\n              type: object\n          \
+    \    properties:\n                email:\n                  type: string\n   \
+    \             name:\n                  type: string\nEOF\n"
+  - kubectl wait --for=condition=Established crd/operators.stable.example.com --timeout=60s
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: stable.example.com/v1\nkind: Operator\n\
+    metadata:\n  name: operator-sample\nspec:\n  name: operator-sample\n  email: operator@example.com\n\
+    EOF\n"
+  verify:
+  - cmd: kubectl get operator operator-sample -o jsonpath='{.spec.email}'
+    equals: operator@example.com
+    timeout: 60
+  cleanup:
+  - kubectl delete operator operator-sample --ignore-not-found
+  - kubectl delete crd operators.stable.example.com --ignore-not-found
+- id: crd-03
+  domain: crd
+  domain_name: Custom Resource Definitions
+  weight: 0
+  title: Listing operator
+  task: List the custom resources of kind Operator and write their names to operators.txt
+    in this directory (one per line)
+  hints: []
+  setup:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\n\
+    metadata:\n  name: operators.stable.example.com\nspec:\n  group: stable.example.com\n\
+    \  scope: Namespaced\n  names:\n    plural: operators\n    singular: operator\n\
+    \    kind: Operator\n  versions:\n    - name: v1\n      served: true\n      storage:\
+    \ true\n      schema:\n        openAPIV3Schema:\n          type: object\n    \
+    \      properties:\n            spec:\n              type: object\n          \
+    \    properties:\n                email:\n                  type: string\n   \
+    \             name:\n                  type: string\nEOF\n"
+  - kubectl wait --for=condition=Established crd/operators.stable.example.com --timeout=60s
+  - "kubectl apply -f - <<'EOF'\napiVersion: stable.example.com/v1\nkind: Operator\n\
+    metadata:\n  name: operator-sample\nspec:\n  name: operator-sample\n  email: operator@example.com\n\
+    EOF\n"
+  solution:
+  - kubectl get operators --no-headers -o custom-columns=:metadata.name > operators.txt
+  verify:
+  - cmd: test -s operators.txt
+  - cmd: test "$(kubectl get operators --no-headers -o custom-columns=:metadata.name
+      | sort)" = "$(sort operators.txt)"
+  cleanup:
+  - kubectl delete operator operator-sample --ignore-not-found
+  - kubectl delete crd operators.stable.example.com --ignore-not-found
+  - rm -f operators.txt
+  scoreable: true

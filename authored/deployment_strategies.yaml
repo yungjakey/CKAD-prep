@@ -1,0 +1,333 @@
+# Deployment strategies and Helm lifecycle: gaps in the upstream corpus
+# relative to the CKAD v1.37 curriculum (blue/green, canary, DaemonSet
+# tolerations, RollingUpdate tuning + rollback, and Helm upgrade/rollback).
+
+- id: pod_design-b00
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Blue/green deployment switch via Service selector
+  task: >-
+    A Deployment 'web-blue' (nginx:1.27, 2 replicas, labels 'app=web' and
+    'version=blue') and a Service 'web' selecting 'app=web,version=blue'
+    already exist. Create a Deployment 'web-green' running 'nginx:1.28' with 2
+    replicas and pod labels 'app=web' and 'version=green'. Once 'web-green' is
+    ready, update Service 'web' to select 'version=green'.
+  hints:
+    - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+    - https://kubernetes.io/docs/concepts/services-networking/service/
+  setup:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: web-blue
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: web
+            version: blue
+        template:
+          metadata:
+            labels:
+              app: web
+              version: blue
+          spec:
+            containers:
+              - name: nginx
+                image: nginx:1.27
+                ports:
+                  - containerPort: 80
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: web
+      spec:
+        selector:
+          app: web
+          version: blue
+        ports:
+          - port: 80
+            targetPort: 80
+      EOF
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: web-green
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: web
+            version: green
+        template:
+          metadata:
+            labels:
+              app: web
+              version: green
+          spec:
+            containers:
+              - name: nginx
+                image: nginx:1.28
+                ports:
+                  - containerPort: 80
+      EOF
+    - kubectl rollout status deployment/web-green --timeout=120s
+    - kubectl patch svc web -p '{"spec":{"selector":{"app":"web","version":"green"}}}'
+  verify:
+    - cmd: kubectl get svc web -o jsonpath='{.spec.selector.version}'
+      equals: green
+    - cmd: kubectl get deploy web-green -o jsonpath='{.spec.template.spec.containers[0].image}'
+      equals: nginx:1.28
+    - cmd: kubectl get deploy web-green -o jsonpath='{.status.readyReplicas}'
+      equals: "2"
+      timeout: 120
+    - cmd: kubectl get endpoints web -o jsonpath='{range .subsets[0].addresses[*]}{.targetRef.name}{"\n"}{end}'
+      count: 2
+      contains: web-green-
+      not_contains: web-blue-
+      timeout: 120
+  cleanup:
+    - kubectl delete svc web --ignore-not-found
+    - kubectl delete deploy web-blue web-green --ignore-not-found
+
+- id: pod_design-b01
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Canary deployment sharing a Service selector
+  task: >-
+    A Deployment 'shop-stable' (4 replicas, labels 'app=shop' and
+    'track=stable') and a Service 'shop' selecting 'app=shop' already exist.
+    Create a canary Deployment named 'shop-canary' running 'nginx:1.28' with pod
+    labels 'app=shop' and 'track=canary', scaled so the canary receives about
+    20% of the service's endpoints (1 of 5 pods).
+  hints:
+    - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+    - https://kubernetes.io/docs/concepts/services-networking/service/
+  setup:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop-stable
+      spec:
+        replicas: 4
+        selector:
+          matchLabels:
+            app: shop
+            track: stable
+        template:
+          metadata:
+            labels:
+              app: shop
+              track: stable
+          spec:
+            containers:
+              - name: nginx
+                image: nginx:1.27
+                ports:
+                  - containerPort: 80
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: shop
+      spec:
+        selector:
+          app: shop
+        ports:
+          - port: 80
+            targetPort: 80
+      EOF
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shop-canary
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: shop
+            track: canary
+        template:
+          metadata:
+            labels:
+              app: shop
+              track: canary
+          spec:
+            containers:
+              - name: nginx
+                image: nginx:1.28
+                ports:
+                  - containerPort: 80
+      EOF
+  verify:
+    - cmd: kubectl get deploy shop-stable -o jsonpath='{.spec.replicas}'
+      equals: "4"
+    - cmd: kubectl get deploy shop-canary -o jsonpath='{.spec.replicas}'
+      equals: "1"
+    - cmd: kubectl get deploy shop-canary -o jsonpath='{.spec.template.spec.containers[0].image}'
+      equals: nginx:1.28
+    - cmd: kubectl get deploy shop-canary -o jsonpath='{.spec.template.metadata.labels.track}'
+      equals: canary
+    - cmd: kubectl get endpoints shop -o jsonpath='{range .subsets[0].addresses[*]}{.targetRef.name}{"\n"}{end}'
+      count: 5
+      contains: shop-canary-
+      timeout: 120
+  cleanup:
+    - kubectl delete svc shop --ignore-not-found
+    - kubectl delete deploy shop-stable shop-canary --ignore-not-found
+
+- id: pod_design-b02
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: DaemonSet scheduled on all nodes including control-plane
+  task: >-
+    Create a DaemonSet named 'node-agent' running image 'busybox' with command
+    'sleep 3600'. Add a toleration for 'node-role.kubernetes.io/control-plane'
+    with effect 'NoSchedule' so pods also run on the control-plane node.
+  hints:
+    - https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/
+    - https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/
+  setup: []
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: node-agent
+      spec:
+        selector:
+          matchLabels:
+            app: node-agent
+        template:
+          metadata:
+            labels:
+              app: node-agent
+          spec:
+            tolerations:
+              - key: node-role.kubernetes.io/control-plane
+                operator: Exists
+                effect: NoSchedule
+            containers:
+              - name: busybox
+                image: busybox
+                command: ["sleep", "3600"]
+      EOF
+  verify:
+    - cmd: kubectl get ds node-agent -o jsonpath='{.spec.template.spec.containers[0].image}'
+      contains: busybox
+    - cmd: kubectl get ds node-agent -o jsonpath='{.spec.template.spec.tolerations[*].key}'
+      contains: node-role.kubernetes.io/control-plane
+    - cmd: test "$(kubectl get ds node-agent -o jsonpath='{.status.desiredNumberScheduled}')" = "$(kubectl get nodes --no-headers | wc -l | tr -d ' ')"
+      timeout: 120
+    - cmd: test "$(kubectl get ds node-agent -o jsonpath='{.status.numberReady}')" = "$(kubectl get nodes --no-headers | wc -l | tr -d ' ')"
+      timeout: 120
+  cleanup:
+    - kubectl delete ds node-agent --ignore-not-found
+
+- id: pod_design-b03
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: RollingUpdate strategy tuning, update, and rollback
+  task: >-
+    A Deployment 'api' with 4 replicas running 'nginx:1.27' already exists.
+    Configure its RollingUpdate strategy with 'maxSurge: 1' and
+    'maxUnavailable: 0', update its image to 'nginx:1.28', wait for the rollout
+    to complete, and then roll 'api' back to the previous revision.
+  hints:
+    - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-update-deployment
+    - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment
+  setup:
+    - kubectl delete deploy api --ignore-not-found
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: api
+      spec:
+        replicas: 4
+        selector:
+          matchLabels:
+            app: api
+        template:
+          metadata:
+            labels:
+              app: api
+          spec:
+            containers:
+              - name: nginx
+                image: nginx:1.27
+                ports:
+                  - containerPort: 80
+      EOF
+  solution:
+    - kubectl patch deploy api -p '{"spec":{"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxSurge":1,"maxUnavailable":0}}}}'
+    - kubectl set image deploy/api nginx=nginx:1.28
+    - kubectl rollout status deploy/api --timeout=120s
+    - kubectl rollout undo deploy/api
+    - kubectl rollout status deploy/api --timeout=120s
+  verify:
+    - cmd: kubectl get deploy api -o jsonpath='{.spec.strategy.rollingUpdate.maxSurge}'
+      equals: "1"
+    - cmd: kubectl get deploy api -o jsonpath='{.spec.strategy.rollingUpdate.maxUnavailable}'
+      equals: "0"
+    - cmd: kubectl get deploy api -o jsonpath='{.spec.template.spec.containers[0].image}'
+      equals: nginx:1.27
+    - cmd: kubectl get deploy api -o jsonpath='{.status.readyReplicas}'
+      equals: "4"
+      timeout: 120
+    - cmd: kubectl rollout history deploy/api
+      matches: "(?m)^([3-9]|[1-9][0-9]+)\\s"
+  cleanup:
+    - kubectl delete deploy api --ignore-not-found
+
+- id: helm-b00
+  domain: helm
+  domain_name: Helm
+  weight: 0
+  title: Helm install, upgrade, and rollback with a local chart
+  task: >-
+    A local Helm chart exists at './demo' in the working directory. Install it
+    as release 'demo', upgrade 'demo' with '--set replicaCount=2', and then roll
+    'demo' back to revision 1. Confirm that release 'demo' is at revision 3 and
+    its deployment has 1 replica.
+  hints:
+    - https://helm.sh/docs/helm/helm_upgrade/
+    - https://helm.sh/docs/helm/helm_rollback/
+  setup:
+    - helm uninstall demo --ignore-not-found 2>/dev/null || true
+    - rm -rf demo
+    - helm create demo
+  solution:
+    - helm install demo ./demo --wait --timeout 120s
+    - helm upgrade demo ./demo --set replicaCount=2 --wait --timeout 120s
+    - helm rollback demo 1 --wait --timeout 120s
+  verify:
+    - cmd: helm status demo -o json
+      contains: '"version":3'
+      timeout: 120
+    - cmd: helm status demo -o json
+      contains: '"status":"deployed"'
+      timeout: 120
+    - cmd: kubectl get deploy -l app.kubernetes.io/instance=demo -o jsonpath='{.items[0].spec.replicas}'
+      equals: "1"
+      timeout: 120
+  cleanup:
+    - helm uninstall demo --ignore-not-found
+    - rm -rf demo

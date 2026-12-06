@@ -1,0 +1,73 @@
+# Hand-written corrections for state_persistence.
+
+state_persistence-00:
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: busybox
+      spec:
+        containers:
+          - name: busybox
+            image: busybox
+            command: ["/bin/sh", "-c", "sleep 3600"]
+            volumeMounts:
+              - name: myvolume
+                mountPath: /etc/foo
+          - name: busybox2
+            image: busybox
+            command: ["/bin/sh", "-c", "sleep 3600"]
+            volumeMounts:
+              - name: myvolume
+                mountPath: /etc/foo
+        volumes:
+          - name: myvolume
+            emptyDir: {}
+      EOF
+    - kubectl wait --for=condition=Ready pod/busybox --timeout=120s
+    - kubectl exec busybox -c busybox2 -- /bin/sh -c "cat /etc/passwd | cut -f 1 -d ':' > /etc/foo/passwd"
+    - kubectl exec busybox -c busybox -- cat /etc/foo/passwd
+  verify:
+    - cmd: kubectl get po busybox -o jsonpath='{.spec.volumes[0].emptyDir}'
+      not_empty: true
+    - cmd: kubectl get po busybox -o jsonpath='{.spec.containers[*].volumeMounts[?(@.name=="myvolume")].mountPath}'
+      equals: /etc/foo /etc/foo
+    # the file written from busybox2 must be readable from the first container
+    - cmd: kubectl exec busybox -c busybox -- cat /etc/foo/passwd
+      contains: root
+      timeout: 120
+  cleanup:
+    - kubectl delete po busybox --ignore-not-found
+
+state_persistence-01:
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: PersistentVolume
+      metadata:
+        name: myvolume
+      spec:
+        storageClassName: normal
+        capacity:
+          storage: 10Gi
+        accessModes:
+          - ReadWriteOnce
+          - ReadWriteMany
+        hostPath:
+          path: /etc/foo
+      EOF
+    - kubectl get pv
+  verify:
+    - cmd: kubectl get pv myvolume -o jsonpath='{.spec.capacity.storage}'
+      equals: 10Gi
+    - cmd: kubectl get pv myvolume -o jsonpath='{.spec.storageClassName}'
+      equals: normal
+    - cmd: kubectl get pv myvolume -o jsonpath='{.spec.accessModes[*]}'
+      equals: ReadWriteOnce ReadWriteMany
+    - cmd: kubectl get pv myvolume -o jsonpath='{.spec.hostPath.path}'
+      equals: /etc/foo
+  cleanup:
+    - kubectl delete pv myvolume --ignore-not-found

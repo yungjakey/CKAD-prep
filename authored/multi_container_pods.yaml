@@ -1,0 +1,268 @@
+# Multi-container patterns: 10% of the exam, one exercise upstream.
+# Init containers, sidecars, shared volumes and localhost networking.
+
+- id: multi_container_pods-a00
+  domain: multi_container_pods
+  domain_name: Multi-container Pods
+  weight: 10
+  title: Init container that prepares content for the main container
+  task: >-
+    Create a pod named 'web' with an nginx container serving from an emptyDir
+    volume mounted at /usr/share/nginx/html, and an init container named 'setup'
+    (image busybox) that writes 'hello from init' into index.html in that volume
+    before nginx starts.
+  hints:
+    - Init containers run to completion before app containers start
+    - Both containers must mount the same volume
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: web
+      spec:
+        initContainers:
+          - name: setup
+            image: busybox
+            command: ["/bin/sh", "-c", "echo 'hello from init' > /work/index.html"]
+            volumeMounts:
+              - name: html
+                mountPath: /work
+        containers:
+          - name: nginx
+            image: nginx
+            volumeMounts:
+              - name: html
+                mountPath: /usr/share/nginx/html
+        volumes:
+          - name: html
+            emptyDir: {}
+      EOF
+  verify:
+    - cmd: kubectl get po web -o jsonpath='{.spec.initContainers[0].name}'
+      equals: setup
+    - cmd: kubectl get po web -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl exec web -c nginx -- cat /usr/share/nginx/html/index.html
+      contains: hello from init
+      timeout: 120
+  cleanup:
+    - kubectl delete po web --ignore-not-found
+
+- id: multi_container_pods-a01
+  domain: multi_container_pods
+  domain_name: Multi-container Pods
+  weight: 10
+  title: Sidecar reading a file the main container writes
+  task: >-
+    Create a pod named 'logger' with a container 'writer' (busybox) appending
+    the date to /var/log/app.log every second, and a sidecar container 'reader'
+    (busybox) running 'tail -f /var/log/app.log'. Both share an emptyDir mounted
+    at /var/log.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: logger
+      spec:
+        containers:
+          - name: writer
+            image: busybox
+            command: ["/bin/sh", "-c", "while true; do date >> /var/log/app.log; sleep 1; done"]
+            volumeMounts:
+              - name: logs
+                mountPath: /var/log
+          - name: reader
+            image: busybox
+            command: ["/bin/sh", "-c", "tail -f /var/log/app.log"]
+            volumeMounts:
+              - name: logs
+                mountPath: /var/log
+        volumes:
+          - name: logs
+            emptyDir: {}
+      EOF
+    - kubectl wait --for=condition=Ready pod/logger --timeout=120s
+  verify:
+    - cmd: kubectl get po logger -o jsonpath='{.spec.containers[*].name}'
+      equals: writer reader
+    - cmd: kubectl get po logger -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+    - cmd: kubectl logs logger -c reader
+      not_empty: true
+      timeout: 120
+  cleanup:
+    - kubectl delete po logger --ignore-not-found
+
+- id: multi_container_pods-a02
+  domain: multi_container_pods
+  domain_name: Multi-container Pods
+  weight: 10
+  title: Two init containers that must run in order
+  task: >-
+    Create a pod named 'ordered' whose main container 'app' (busybox, sleep 3600)
+    starts only after two init containers have run in order: 'first' writes
+    'one' to /work/out, then 'second' appends 'two' to the same file. Share an
+    emptyDir at /work in all three.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: ordered
+      spec:
+        initContainers:
+          - name: first
+            image: busybox
+            command: ["/bin/sh", "-c", "echo one > /work/out"]
+            volumeMounts:
+              - name: work
+                mountPath: /work
+          - name: second
+            image: busybox
+            command: ["/bin/sh", "-c", "echo two >> /work/out"]
+            volumeMounts:
+              - name: work
+                mountPath: /work
+        containers:
+          - name: app
+            image: busybox
+            command: ["/bin/sh", "-c", "sleep 3600"]
+            volumeMounts:
+              - name: work
+                mountPath: /work
+        volumes:
+          - name: work
+            emptyDir: {}
+      EOF
+    - kubectl wait --for=condition=Ready pod/ordered --timeout=120s
+  verify:
+    - cmd: kubectl get po ordered -o jsonpath='{.spec.initContainers[*].name}'
+      equals: first second
+    - cmd: kubectl exec ordered -c app -- cat /work/out
+      matches: 'one\s+two'
+      timeout: 120
+  cleanup:
+    - kubectl delete po ordered --ignore-not-found
+
+- id: multi_container_pods-a03
+  domain: multi_container_pods
+  domain_name: Multi-container Pods
+  weight: 10
+  title: Containers communicating over localhost
+  task: >-
+    Create a pod named 'localtalk' with an nginx container named 'server' and a
+    busybox container named 'client' that runs
+    'while true; do wget -qO- localhost:80 > /tmp/page; sleep 5; done'.
+    Containers in a pod share a network namespace, so the client reaches the
+    server on localhost.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: localtalk
+      spec:
+        containers:
+          - name: server
+            image: nginx
+          - name: client
+            image: busybox
+            command: ["/bin/sh", "-c", "while true; do wget -qO- localhost:80 > /tmp/page; sleep 5; done"]
+      EOF
+    - kubectl wait --for=condition=Ready pod/localtalk --timeout=120s
+  verify:
+    - cmd: kubectl get po localtalk -o jsonpath='{.spec.containers[*].name}'
+      equals: server client
+    - cmd: kubectl exec localtalk -c client -- cat /tmp/page
+      contains: nginx
+      timeout: 120
+  cleanup:
+    - kubectl delete po localtalk --ignore-not-found
+
+- id: multi_container_pods-a04
+  domain: multi_container_pods
+  domain_name: Multi-container Pods
+  weight: 10
+  title: Sidecar with its own resource limits
+  task: >-
+    Create a pod named 'limited' with a main container 'app' (nginx) requesting
+    100m CPU and 128Mi memory, and a sidecar 'helper' (busybox, sleep 3600)
+    limited to 50m CPU and 64Mi memory.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: limited
+      spec:
+        containers:
+          - name: app
+            image: nginx
+            resources:
+              requests:
+                cpu: 100m
+                memory: 128Mi
+          - name: helper
+            image: busybox
+            command: ["/bin/sh", "-c", "sleep 3600"]
+            resources:
+              limits:
+                cpu: 50m
+                memory: 64Mi
+      EOF
+  verify:
+    - cmd: kubectl get po limited -o jsonpath='{.spec.containers[?(@.name=="app")].resources.requests.cpu}'
+      equals: 100m
+    - cmd: kubectl get po limited -o jsonpath='{.spec.containers[?(@.name=="helper")].resources.limits.memory}'
+      equals: 64Mi
+    - cmd: kubectl get po limited -o jsonpath='{.status.phase}'
+      equals: Running
+      timeout: 120
+  cleanup:
+    - kubectl delete po limited --ignore-not-found
+
+- id: multi_container_pods-a05
+  domain: multi_container_pods
+  domain_name: Multi-container Pods
+  weight: 10
+  title: Read the logs of one container in a multi-container pod
+  task: >-
+    Create a pod named 'twolog' with containers 'alpha' and 'beta' (both
+    busybox). alpha prints 'from alpha' then sleeps; beta prints 'from beta'
+    then sleeps. Then read only beta's logs.
+  solution:
+    - |
+      kubectl apply -f - <<'EOF'
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: twolog
+      spec:
+        containers:
+          - name: alpha
+            image: busybox
+            command: ["/bin/sh", "-c", "echo from alpha; sleep 3600"]
+          - name: beta
+            image: busybox
+            command: ["/bin/sh", "-c", "echo from beta; sleep 3600"]
+      EOF
+    - kubectl wait --for=condition=Ready pod/twolog --timeout=120s
+    - kubectl logs twolog -c beta
+  verify:
+    - cmd: kubectl logs twolog -c beta
+      contains: from beta
+      timeout: 120
+    - cmd: kubectl logs twolog -c alpha
+      contains: from alpha
+      timeout: 120
+  cleanup:
+    - kubectl delete po twolog --ignore-not-found

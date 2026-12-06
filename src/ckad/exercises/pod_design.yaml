@@ -1,0 +1,1236 @@
+- id: pod_design-00
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create 3 pods with names nginx1,nginx2,nginx3. All of them should have the
+    label app=v1
+  task: Create 3 pods with names nginx1,nginx2,nginx3. All of them should have the
+    label app=v1
+  hints: []
+  setup: []
+  solution:
+  - kubectl run nginx1 --image=nginx --restart=Never --labels=app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never --labels=app=v1
+  - kubectl run nginx3 --image=nginx --restart=Never --labels=app=v1
+  - '# or'
+  - for i in `seq 1 3`; do kubectl run nginx$i --image=nginx -l app=v1 ; done
+  verify:
+  - cmd: kubectl get po -l app=v1 -o name
+    count: 3
+  - cmd: kubectl get po nginx1 -o jsonpath='{.metadata.labels.app}'
+    equals: v1
+  - cmd: kubectl get po nginx3 -o jsonpath='{.metadata.labels.app}'
+    equals: v1
+  cleanup:
+  - kubectl delete po nginx1 --ignore-not-found
+  - kubectl delete po nginx2 --ignore-not-found
+  - kubectl delete po nginx3 --ignore-not-found
+  - kubectl delete po nginx$i --ignore-not-found
+- id: pod_design-01
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Show all labels of the pods
+  task: Write the pods and all of their labels (output of `kubectl get po --show-labels`)
+    to pod-labels.txt in this directory
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  solution:
+  - kubectl get po --show-labels > pod-labels.txt
+  verify:
+  - cmd: test -s pod-labels.txt && [ "$(awk 'NR==1 && $1=="NAME"{next} NF{print $1,
+      $NF}' pod-labels.txt | sort)" = "$(kubectl get po --show-labels --no-headers
+      | awk '{print $1, $NF}' | sort)" ]
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+  - rm -f pod-labels.txt
+  scoreable: true
+- id: pod_design-02
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Change the labels of pod 'nginx2' to be app=v2 -> Get the label 'app' for
+    the pods (show a column with APP labels)
+  task: Change the labels of pod 'nginx2' to be app=v2
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  solution:
+  - kubectl label po nginx2 app=v2 --overwrite
+  - '# or edit the pod yaml'
+  - kubectl edit po nginx2
+  - '# Then: Get the label ''app'' for the pods (show a column with APP labels)'
+  - kubectl get po -L app
+  - '# or'
+  - kubectl get po --label-columns=app
+  verify:
+  - cmd: kubectl get po nginx2 -o jsonpath='{.metadata.labels.app}'
+    equals: v2
+  - cmd: kubectl get po -l app=v1 -o name
+    count: 2
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+- id: pod_design-04
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Get only the 'app=v2' pods
+  task: Write the names of only the 'app=v2' pods to v2-pods.txt in this directory
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v2
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  solution:
+  - kubectl get po -l app=v2 --no-headers -o custom-columns=NAME:.metadata.name >
+    v2-pods.txt
+  verify:
+  - cmd: test -s v2-pods.txt && [ "$(awk 'NR==1 && $1=="NAME"{next} NF{sub(/^pod\//,
+      "", $1); print $1}' v2-pods.txt | sort)" = "$(kubectl get po -l app=v2 --no-headers
+      -o custom-columns=NAME:.metadata.name | sort)" ]
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+  - rm -f v2-pods.txt
+  scoreable: true
+- id: pod_design-05
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Get 'app=v2' and not 'tier=frontend' pods
+  task: Write the names of the pods with 'app=v2' and not 'tier=frontend' to filtered-pods.txt
+    in this directory
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v2
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v2,tier=frontend
+  solution:
+  - kubectl get po -l 'app=v2,tier!=frontend' --no-headers -o custom-columns=NAME:.metadata.name
+    > filtered-pods.txt
+  verify:
+  - cmd: test -s filtered-pods.txt && [ "$(awk 'NR==1 && $1=="NAME"{next} NF{sub(/^pod\//,
+      "", $1); print $1}' filtered-pods.txt | sort)" = "$(kubectl get po -l 'app=v2,tier!=frontend'
+      --no-headers -o custom-columns=NAME:.metadata.name | sort)" ]
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+  - rm -f filtered-pods.txt
+  scoreable: true
+- id: pod_design-06
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Add a new label tier=web to all pods having 'app=v2' or 'app=v1' labels
+  task: Add a new label tier=web to all pods having 'app=v2' or 'app=v1' labels
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v2
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  solution:
+  - kubectl label po -l "app in(v1,v2)" tier=web
+  verify:
+  - cmd: kubectl get po -l tier=web -o name
+    count: 3
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+- id: pod_design-07
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: 'Add an annotation ''owner: marketing'' to all pods having ''app=v2'' label'
+  task: 'Add an annotation ''owner: marketing'' to all pods having ''app=v2'' label'
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v2
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  solution:
+  - kubectl annotate po -l "app=v2" owner=marketing
+  verify:
+  - cmd: kubectl get po nginx2 -o jsonpath='{.metadata.annotations.owner}'
+    equals: marketing
+  - cmd: kubectl get po nginx1 -o jsonpath='{.metadata.annotations.owner}'
+    empty: true
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+- id: pod_design-08
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Remove the 'app' label from the pods we created before
+  task: Remove the 'app' label from the pods we created before
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v2
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  solution:
+  - kubectl label po nginx1 nginx2 nginx3 app-
+  - '# or'
+  - kubectl label po nginx{1..3} app-
+  - '# or'
+  - kubectl label po -l app app-
+  verify:
+  - cmd: kubectl get po -l app -o name
+    empty: true
+  - cmd: kubectl get po -o name
+    count: 3
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+- id: pod_design-09
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Annotate pods nginx1, nginx2, nginx3 with "description='my description'"
+    value -> Check the annotations for pod nginx1
+  task: Annotate pods nginx1, nginx2, nginx3 with "description='my description'" value
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  solution:
+  - kubectl annotate po nginx1 nginx2 nginx3 description='my description'
+  - '# or'
+  - kubectl annotate po nginx{1..3} description='my description'
+  - '# Then: Check the annotations for pod nginx1'
+  - kubectl annotate pod nginx1 --list
+  - '# or'
+  - kubectl describe po nginx1 | grep -i 'annotations'
+  - '# or'
+  - kubectl get po nginx1 -o custom-columns=Name:metadata.name,ANNOTATIONS:metadata.annotations.description
+  verify:
+  - cmd: kubectl get po nginx1 -o jsonpath='{.metadata.annotations.description}'
+    equals: my description
+  - cmd: kubectl get po nginx3 -o jsonpath='{.metadata.annotations.description}'
+    equals: my description
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+- id: pod_design-11
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Remove the annotations for these three pods
+  task: Remove the annotations for these three pods
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  - kubectl annotate po nginx1 nginx2 nginx3 description='my description' owner=marketing
+  solution:
+  - kubectl annotate po nginx1 nginx2 nginx3 description- owner-
+  verify:
+  - cmd: kubectl get po nginx1 -o jsonpath='{.metadata.annotations.description}'
+    empty: true
+  - cmd: kubectl get po nginx3 -o jsonpath='{.metadata.annotations.owner}'
+    empty: true
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+- id: pod_design-12
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Remove these pods to have a clean state in your cluster
+  task: Remove these pods to have a clean state in your cluster
+  hints: []
+  setup:
+  - kubectl run nginx1 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx2 --image=nginx --restart=Never -l app=v1
+  - kubectl run nginx3 --image=nginx --restart=Never -l app=v1
+  solution:
+  - kubectl delete po nginx1 nginx2 nginx3
+  verify:
+  - cmd: kubectl get po -o name
+    empty: true
+  cleanup:
+  - kubectl delete po nginx1 nginx2 nginx3 --ignore-not-found
+- id: pod_design-13
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a pod that will be deployed to a Node that has the label 'accelerator=nvidia-tesla-p100'
+  task: Label a node with 'accelerator=nvidia-tesla-p100', then create a pod named
+    gpu-pod that is scheduled onto it using nodeSelector
+  hints: []
+  setup:
+  - kubectl label node "$(kubectl get nodes -l '!node-role.kubernetes.io/control-plane'
+    -o jsonpath='{.items[0].metadata.name}')" accelerator=nvidia-tesla-p100 --overwrite
+  solution:
+  - kubectl run gpu-pod --image=nginx --restart=Never --overrides='{"spec":{"nodeSelector":{"accelerator":"nvidia-tesla-p100"}}}'
+  verify:
+  - cmd: kubectl get po gpu-pod -o jsonpath='{.spec.nodeSelector.accelerator}'
+    equals: nvidia-tesla-p100
+  - cmd: kubectl get po gpu-pod -o jsonpath='{.status.phase}'
+    matches: Running|Succeeded
+    timeout: 90
+  cleanup:
+  - kubectl delete po gpu-pod --ignore-not-found
+  - kubectl label nodes --all accelerator- 2>/dev/null || true
+- id: pod_design-14
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a pod that will be placed on node `node01` using `nodeName`
+  task: Create a pod named nodename-pod that is placed on the cluster's worker node
+    using nodeName rather than nodeSelector
+  hints: []
+  setup: []
+  solution:
+  - WORKER=$(kubectl get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{.items[0].metadata.name}');
+    kubectl run nodename-pod --image=nginx --restart=Never --overrides="{\"spec\":{\"nodeName\":\"$WORKER\"}}"
+  verify:
+  - cmd: kubectl get po nodename-pod -o jsonpath='{.spec.nodeName}'
+    not_empty: true
+  - cmd: kubectl get po nodename-pod -o jsonpath='{.spec.nodeName}'
+    not_contains: control-plane
+  - cmd: kubectl get po nodename-pod -o jsonpath='{.status.phase}'
+    matches: Running|Succeeded
+    timeout: 90
+  cleanup:
+  - kubectl delete po nodename-pod --ignore-not-found
+- id: pod_design-15
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Taint a node with key `tier` and value `frontend` with the effect `NoSchedule`.
+    Then, create a pod that tolerates this taint.
+  task: Taint the worker node with key `tier`, value `frontend` and effect `NoSchedule`,
+    then create a pod named frontend-pod that tolerates it
+  hints: []
+  setup: []
+  solution:
+  - WORKER=$(kubectl get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{.items[0].metadata.name}');
+    kubectl taint node "$WORKER" tier=frontend:NoSchedule --overwrite
+  - kubectl run frontend-pod --image=nginx --restart=Never --overrides='{"spec":{"tolerations":[{"key":"tier","operator":"Equal","value":"frontend","effect":"NoSchedule"}]}}'
+  verify:
+  - cmd: kubectl get nodes -o jsonpath='{.items[*].spec.taints[*].key}'
+    contains: tier
+  - cmd: kubectl get po frontend-pod -o jsonpath='{.spec.tolerations[?(@.key=="tier")].value}'
+    equals: frontend
+  - cmd: kubectl get po frontend-pod -o jsonpath='{.status.phase}'
+    matches: Running|Succeeded
+    timeout: 90
+  cleanup:
+  - kubectl delete po frontend-pod --ignore-not-found
+  - kubectl taint nodes --all tier- 2>/dev/null || true
+- id: pod_design-16
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a pod that will be placed on node `controlplane`. Use nodeSelector
+    and tolerations.
+  task: Create a pod named cp-pod placed on the control-plane node, using nodeSelector
+    and a toleration for the control-plane taint
+  hints:
+  - 'Deployments: https://kubernetes.io/docs/concepts/workloads/controllers/deployment'
+  setup: []
+  solution:
+  - CP=$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o jsonpath='{.items[0].metadata.name}');
+    kubectl run cp-pod --image=nginx --restart=Never --overrides="{\"spec\":{\"nodeSelector\":{\"kubernetes.io/hostname\":\"$CP\"},\"tolerations\":[{\"key\":\"node-role.kubernetes.io/control-plane\",\"operator\":\"Exists\",\"effect\":\"NoSchedule\"}]}}"
+  verify:
+  - cmd: kubectl get po cp-pod -o jsonpath='{.spec.nodeName}'
+    contains: control-plane
+  - cmd: kubectl get po cp-pod -o jsonpath='{.spec.tolerations[?(@.key=="node-role.kubernetes.io/control-plane")].operator}'
+    equals: Exists
+  - cmd: kubectl get po cp-pod -o jsonpath='{.status.phase}'
+    matches: Running|Succeeded
+    timeout: 120
+  cleanup:
+  - kubectl delete po cp-pod --ignore-not-found
+- id: pod_design-17
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a deployment with image nginx:1.18.0, called nginx, having 2 replicas,
+    defining port 80 as the port that this container exposes (don't create a service
+    for this deployment) -> View the YAML of this deployment -> View the YAML of the
+    replica set that was created by this deployment -> Get the YAML for one of the
+    pods
+  task: Create a deployment with image nginx:1.18.0, called nginx, having 2 replicas,
+    defining port 80 as the port that this container exposes (don't create a service
+    for this deployment)
+  hints: []
+  setup: []
+  solution:
+  - kubectl create deployment nginx  --image=nginx:1.18.0  --dry-run=client -o yaml
+    > deploy.yaml
+  - '# change the replicas field from 1 to 2'
+  - '# add this section to the container spec and save the deploy.yaml file'
+  - '# ports:'
+  - '# - containerPort: 80'
+  - kubectl apply -f deploy.yaml
+  - 'kubectl create deployment nginx  --image=nginx:1.18.0  --dry-run=client -o yaml
+    | sed ''s/replicas: 1/replicas: 2/g''  | sed ''s/image: nginx:1.18.0/image: nginx:1.18.0\n        ports:\n        -
+    containerPort: 80/g'' | kubectl apply -f -'
+  - kubectl create deploy nginx --image=nginx:1.18.0 --replicas=2 --port=80
+  - '# Then: View the YAML of this deployment'
+  - kubectl get deploy nginx -o yaml
+  - '# Then: View the YAML of the replica set that was created by this deployment'
+  - 'kubectl describe deploy nginx # you''ll see the name of the replica set on the
+    Events section and in the ''NewReplicaSet'' property'
+  - '# OR you can find rs directly by:'
+  - kubectl get rs -l app=nginx
+  - '# you could also just do kubectl get rs'
+  - kubectl get rs nginx-7bf7478b77 -o yaml
+  - '# Then: Get the YAML for one of the pods'
+  - 'kubectl get po # get all the pods'
+  - '# OR you can find pods directly by:'
+  - 'kubectl get po -l run=nginx # if you created deployment by ''run'' command'
+  - 'kubectl get po -l app=nginx # if you created deployment by ''create'' command'
+  - kubectl get po nginx-7bf7478b77-gjzp8 -o yaml
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.replicas}'
+    equals: '2'
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.18.0
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.template.spec.containers[0].ports[0].containerPort}'
+    equals: '80'
+  - cmd: kubectl get deploy nginx -o jsonpath='{.status.readyReplicas}'
+    equals: '2'
+    timeout: 120
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-21
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Check how the deployment rollout is going
+  task: Check how the 'nginx' deployment rollout is going and write the rollout status
+    to rollout-status.txt in this directory
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+  - kubectl rollout status deploy nginx --timeout=120s > rollout-status.txt
+  verify:
+  - cmd: test -s rollout-status.txt && grep -Fq "$(kubectl rollout status deploy nginx
+      --timeout=30s)" rollout-status.txt
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+  - rm -f rollout-status.txt
+  scoreable: true
+- id: pod_design-22
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Update the nginx image to nginx:1.19.8 -> Check the rollout history and confirm
+    that the replicas are OK
+  task: Update the nginx image to nginx:1.19.8
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+  - kubectl set image deploy nginx nginx=nginx:1.19.8
+  - '# alternatively...'
+  - 'kubectl edit deploy nginx # change the .spec.template.spec.containers[0].image'
+  - '# Then: Check the rollout history and confirm that the replicas are OK'
+  - kubectl rollout history deploy nginx
+  - kubectl get deploy nginx
+  - 'kubectl get rs # check that a new replica set has been created'
+  - kubectl get po
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.19.8
+  - cmd: kubectl get deploy nginx -o jsonpath='{.status.readyReplicas}'
+    equals: '2'
+    timeout: 120
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-24
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Undo the latest rollout and verify that new pods have the old image (nginx:1.18.0)
+  task: Undo the latest rollout and verify that new pods have the old image (nginx:1.18.0)
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  - kubectl set image deploy nginx nginx=nginx:1.19.8
+  - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+  - kubectl rollout undo deploy nginx
+  - '# wait a bit'
+  - 'kubectl get po # select one ''Running'' Pod'
+  - 'kubectl describe po nginx-5ff4457d65-nslcl | grep -i image # should be nginx:1.18.0'
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.18.0
+  - cmd: kubectl get deploy nginx -o jsonpath='{.status.readyReplicas}'
+    equals: '2'
+    timeout: 120
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-25
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Do an on-purpose update of the deployment with a wrong image nginx:1.91
+  task: Do an on-purpose update of the deployment with a wrong image nginx:1.91
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+  - kubectl set image deploy nginx nginx=nginx:1.91
+  - '# or'
+  - kubectl edit deploy nginx
+  - '# change the image to nginx:1.91'
+  - '# vim tip: type (without quotes) ''/image'' and press Enter, to navigate quickly'
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.91
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-26
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Verify that something's wrong with the rollout
+  task: Verify that something is wrong with the 'nginx' deployment rollout by writing
+    the pods and their statuses to rollout-error.txt in this directory
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  - kubectl set image deploy nginx nginx=nginx:1.91
+  solution:
+  - for i in $(seq 1 30); do kubectl get po | grep -Eq 'ErrImagePull|ImagePullBackOff'
+    && break; sleep 2; done
+  - kubectl get po > rollout-error.txt
+  verify:
+  - cmd: test -s rollout-error.txt && grep -Eq 'ErrImagePull|ImagePullBackOff' rollout-error.txt
+    timeout: 60
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+  - rm -f rollout-error.txt
+  scoreable: true
+- id: pod_design-27
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Return the deployment to the second revision (number 2) and verify the image
+    is nginx:1.19.8 -> Check the details of the fourth revision (number 4)
+  task: Return the deployment to the second revision (number 2) and verify the image
+    is nginx:1.19.8
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  - kubectl set image deploy nginx nginx=nginx:1.19.8
+  - kubectl rollout status deploy nginx --timeout=120s
+  - kubectl set image deploy nginx nginx=nginx:1.91
+  solution:
+  - kubectl rollout undo deploy nginx --to-revision=2
+  - 'kubectl describe deploy nginx | grep Image:'
+  - 'kubectl rollout status deploy nginx # Everything should be OK'
+  - '# Then: Check the details of the fourth revision (number 4)'
+  - 'kubectl rollout history deploy nginx --revision=4 # You''ll also see the wrong
+    image displayed here'
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.19.8
+  - cmd: kubectl get deploy nginx -o jsonpath='{.status.readyReplicas}'
+    equals: '2'
+    timeout: 120
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-29
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Scale the deployment to 5 replicas
+  task: Scale the deployment to 5 replicas
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+  - kubectl scale deploy nginx --replicas=5
+  - kubectl get po
+  - kubectl describe deploy nginx
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.replicas}'
+    equals: '5'
+  - cmd: kubectl get po -l app=nginx -o name
+    count: 5
+    timeout: 120
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-30
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Autoscale the deployment, pods between 5 and 10, targeting CPU utilization
+    at 80%
+  task: Autoscale the deployment, pods between 5 and 10, targeting CPU utilization
+    at 80%
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+  - kubectl autoscale deploy nginx --min=5 --max=10 --cpu-percent=80
+  - '# view the horizontalpodautoscalers.autoscaling for nginx'
+  - kubectl get hpa nginx
+  verify:
+  - cmd: kubectl get hpa nginx -o jsonpath='{.spec.minReplicas}'
+    equals: '5'
+  - cmd: kubectl get hpa nginx -o jsonpath='{.spec.maxReplicas}'
+    equals: '10'
+  - cmd: kubectl get hpa nginx -o jsonpath='{.spec.targetCPUUtilizationPercentage}{.spec.metrics[0].resource.target.averageUtilization}'
+    contains: '80'
+  cleanup:
+  - kubectl delete hpa nginx --ignore-not-found
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-31
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Pause the rollout of the deployment
+  task: Pause the rollout of the deployment
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  solution:
+  - kubectl rollout pause deploy nginx
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.paused}'
+    equals: 'true'
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-32
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Update the image to nginx:1.19.9 and check that there's nothing going on,
+    since we paused the rollout
+  task: Update the image to nginx:1.19.9 and check that there's nothing going on,
+    since we paused the rollout
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  - kubectl rollout pause deploy nginx
+  solution:
+  - kubectl set image deploy nginx nginx=nginx:1.19.9
+  - '# or'
+  - kubectl edit deploy nginx
+  - '# change the image to nginx:1.19.9'
+  - 'kubectl rollout history deploy nginx # no new revision'
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.19.9
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.paused}'
+    equals: 'true'
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-33
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Resume the rollout and check that the nginx:1.19.9 image has been applied
+  task: Resume the rollout and check that the nginx:1.19.9 image has been applied
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  - kubectl rollout pause deploy nginx
+  - kubectl set image deploy nginx nginx=nginx:1.19.9
+  solution:
+  - kubectl rollout resume deploy nginx
+  - kubectl rollout history deploy nginx
+  - 'kubectl rollout history deploy nginx --revision=6 # insert the number of your
+    latest revision'
+  verify:
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.paused}'
+    empty: true
+  - cmd: kubectl get deploy nginx -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.19.9
+  - cmd: kubectl get deploy nginx -o jsonpath='{.status.readyReplicas}'
+    equals: '2'
+    timeout: 120
+  cleanup:
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-34
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Delete the deployment and the horizontal pod autoscaler you created
+  task: Delete the deployment and the horizontal pod autoscaler you created
+  hints: []
+  setup:
+  - kubectl create deployment nginx --image=nginx:1.18.0 --replicas=2
+  - kubectl rollout status deploy nginx --timeout=120s
+  - kubectl autoscale deploy nginx --min=5 --max=10 --cpu-percent=80
+  solution:
+  - kubectl delete deploy nginx
+  - kubectl delete hpa nginx
+  - '# or'
+  - kubectl delete deploy/nginx hpa/nginx
+  verify:
+  - cmd: kubectl get deploy nginx -o name
+    rc: 1
+  - cmd: kubectl get hpa nginx -o name
+    rc: 1
+  cleanup:
+  - kubectl delete hpa nginx --ignore-not-found
+  - kubectl delete deploy nginx --ignore-not-found
+- id: pod_design-36
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a job named pi with image perl:5.34 that runs the command with arguments
+    "perl -Mbignum=bpi -wle 'print bpi(2000)'" -> Wait till it's done, get the output
+  task: Create a job named pi with image perl:5.34 that runs the command with arguments
+    "perl -Mbignum=bpi -wle 'print bpi(2000)'"
+  hints: []
+  setup: []
+  solution:
+  - kubectl create job pi --image=perl:5.34 -- perl -Mbignum=bpi -wle 'print bpi(2000)'
+  - kubectl get jobs
+  - kubectl logs job/pi
+  verify:
+  - cmd: kubectl get job pi -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: perl:5.34
+  - cmd: kubectl get job pi -o jsonpath='{.spec.template.spec.containers[0].command}'
+    contains: bpi
+  cleanup:
+  - kubectl delete job pi --ignore-not-found
+- id: pod_design-38
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a job with the image busybox that executes the command 'echo hello;sleep
+    30;echo world'
+  task: Create a job with the image busybox that executes the command 'echo hello;sleep
+    30;echo world'
+  hints: []
+  setup: []
+  solution:
+  - kubectl create job busybox --image=busybox -- /bin/sh -c 'echo hello;sleep 30;echo
+    world'
+  verify:
+  - cmd: kubectl get job busybox -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: busybox
+  - cmd: kubectl get job busybox -o jsonpath='{.spec.template.spec.containers[0].command}'
+    contains: sleep 30
+  cleanup:
+  - kubectl delete job busybox --ignore-not-found
+- id: pod_design-39
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Follow the logs for the pod (you'll wait for 30 seconds)
+  task: Follow the logs for the 'busybox' job pod and write them to job-logs.txt in
+    this directory
+  hints: []
+  setup:
+  - kubectl create job busybox --image=busybox -- /bin/sh -c 'echo hello;sleep 5;echo
+    world'
+  solution:
+  - kubectl wait --for=condition=complete job/busybox --timeout=90s
+  - kubectl logs job/busybox > job-logs.txt
+  verify:
+  - cmd: test -s job-logs.txt && [ "$(tr -d '\r' < job-logs.txt | grep -v '^$')" =
+      "$(kubectl logs job/busybox | tr -d '\r' | grep -v '^$')" ]
+    timeout: 90
+  cleanup:
+  - kubectl delete job busybox --ignore-not-found
+  - rm -f job-logs.txt
+  scoreable: true
+- id: pod_design-40
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: See the status of the job, describe it and see the logs
+  task: Write the status, description, and logs of the 'busybox' job to job-info.txt
+    in this directory
+  hints: []
+  setup:
+  - kubectl create job busybox --image=busybox -- /bin/sh -c 'echo hello;echo world'
+  - kubectl wait --for=condition=complete job/busybox --timeout=90s
+  solution:
+  - kubectl get jobs busybox > job-info.txt
+  - kubectl describe jobs busybox >> job-info.txt
+  - kubectl logs job/busybox >> job-info.txt
+  verify:
+  - cmd: test -s job-info.txt && grep -q "busybox" job-info.txt
+  - cmd: grep -q "Completions:" job-info.txt
+  - cmd: grep -qF "$(kubectl logs job/busybox | awk 'NR==1')" job-info.txt
+  cleanup:
+  - kubectl delete job busybox --ignore-not-found
+  - rm -f job-info.txt
+  scoreable: true
+- id: pod_design-41
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Delete the job
+  task: Delete the job
+  hints: []
+  setup:
+  - kubectl create job busybox --image=busybox -- /bin/sh -c 'echo hello;sleep 30;echo
+    world'
+  solution:
+  - kubectl delete job busybox
+  verify:
+  - cmd: kubectl get job busybox -o name
+    rc: 1
+  cleanup:
+  - kubectl delete job busybox --ignore-not-found
+- id: pod_design-42
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create the same job, make it run 5 times, one after the other. Verify its
+    status and delete it
+  task: Create the same job, make it run 5 times, one after the other. Verify its
+    status and delete it
+  hints: []
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: batch/v1\nkind: Job\nmetadata:\n  name:\
+    \ busybox\nspec:\n  completions: 5\n  template:\n    spec:\n      containers:\n\
+    \        - name: busybox\n          image: busybox\n          command: [\"/bin/sh\"\
+    , \"-c\", \"echo hello;sleep 30;echo world\"]\n      restartPolicy: Never\nEOF\n"
+  verify:
+  - cmd: kubectl get job busybox -o jsonpath='{.spec.completions}'
+    equals: '5'
+  - cmd: kubectl get job busybox -o jsonpath='{.spec.parallelism}'
+    matches: ^(1|)$
+  cleanup:
+  - kubectl delete job busybox --ignore-not-found
+- id: pod_design-43
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create the same job, but make it run 5 parallel times
+  task: Create the same job, but make it run 5 parallel times
+  hints: []
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: batch/v1\nkind: Job\nmetadata:\n  name:\
+    \ busybox\nspec:\n  completions: 5\n  parallelism: 5\n  template:\n    spec:\n\
+    \      containers:\n        - name: busybox\n          image: busybox\n      \
+    \    command: [\"/bin/sh\", \"-c\", \"echo hello;sleep 30;echo world\"]\n    \
+    \  restartPolicy: Never\nEOF\n"
+  verify:
+  - cmd: kubectl get job busybox -o jsonpath='{.spec.parallelism}'
+    equals: '5'
+  cleanup:
+  - kubectl delete job busybox --ignore-not-found
+- id: pod_design-44
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a job but ensure that it will be automatically terminated by kubernetes
+    if it takes more than 30 seconds to execute
+  task: Create a job but ensure that it will be automatically terminated by kubernetes
+    if it takes more than 30 seconds to execute
+  hints:
+  - 'Running Automated Tasks with a CronJob: https://kubernetes.io/docs/tasks/job/automated-tasks-with-cron-jobs/'
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: batch/v1\nkind: Job\nmetadata:\n  name:\
+    \ busybox\nspec:\n  activeDeadlineSeconds: 30\n  template:\n    spec:\n      containers:\n\
+    \        - name: busybox\n          image: busybox\n          command: [\"/bin/sh\"\
+    , \"-c\", \"while true; do echo hello; sleep 10; done\"]\n      restartPolicy:\
+    \ Never\nEOF\n"
+  verify:
+  - cmd: kubectl get job busybox -o jsonpath='{.spec.activeDeadlineSeconds}'
+    equals: '30'
+  cleanup:
+  - kubectl delete job busybox --ignore-not-found
+- id: pod_design-45
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a cron job with image busybox that runs on a schedule of "*/1 * *
+    * *" and writes 'date; echo Hello from the Kubernetes cluster' to standard output
+    -> See its logs and delete it -> Create the same cron job again, and watch the
+    status. Once it ran, check which job ran by the created cron job. Check the log,
+    and delete the cron job
+  task: Create a cron job with image busybox that runs on a schedule of "*/1 * * *
+    *" and writes 'date; echo Hello from the Kubernetes cluster' to standard output
+  hints: []
+  setup: []
+  solution:
+  - kubectl create cronjob busybox --image=busybox --schedule="*/1 * * * *" -- /bin/sh
+    -c 'date; echo Hello from the Kubernetes cluster'
+  - kubectl get cj
+  verify:
+  - cmd: kubectl get cj busybox -o jsonpath='{.spec.schedule}'
+    equals: '*/1 * * * *'
+  - cmd: kubectl get cj busybox -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].image}'
+    equals: busybox
+  cleanup:
+  - kubectl delete cj busybox --ignore-not-found
+- id: pod_design-48
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a cron job with image busybox that runs every minute and writes 'date;
+    echo Hello from the Kubernetes cluster' to standard output. The cron job should
+    be terminated if it takes more than 17 seconds to start execution after its scheduled
+    time (i.e. the job missed its scheduled time).
+  task: Create a cron job with image busybox that runs every minute and writes 'date;
+    echo Hello from the Kubernetes cluster' to standard output. The cron job should
+    be terminated if it takes more than 17 seconds to start execution after its scheduled
+    time (i.e. the job missed its scheduled time).
+  hints: []
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: batch/v1\nkind: CronJob\nmetadata:\n\
+    \  name: time-limited-job\nspec:\n  schedule: \"* * * * *\"\n  startingDeadlineSeconds:\
+    \ 17\n  jobTemplate:\n    spec:\n      template:\n        spec:\n          containers:\n\
+    \            - name: busybox\n              image: busybox\n              command:\
+    \ [\"/bin/sh\", \"-c\", \"date; echo Hello from the Kubernetes cluster\"]\n  \
+    \        restartPolicy: Never\nEOF\n"
+  verify:
+  - cmd: kubectl get cj time-limited-job -o jsonpath='{.spec.startingDeadlineSeconds}'
+    equals: '17'
+  - cmd: kubectl get cj time-limited-job -o jsonpath='{.spec.schedule}'
+    matches: ^(\*|\*/1) \* \* \* \*$
+  cleanup:
+  - kubectl delete cj time-limited-job --ignore-not-found
+- id: pod_design-49
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a cron job with image busybox that runs every minute and writes 'date;
+    echo Hello from the Kubernetes cluster' to standard output. The cron job should
+    be terminated if it successfully starts but takes more than 12 seconds to complete
+    execution.
+  task: Create a cron job with image busybox that runs every minute and writes 'date;
+    echo Hello from the Kubernetes cluster' to standard output. The cron job should
+    be terminated if it successfully starts but takes more than 12 seconds to complete
+    execution.
+  hints: []
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: batch/v1\nkind: CronJob\nmetadata:\n\
+    \  name: time-limited-job\nspec:\n  schedule: \"* * * * *\"\n  jobTemplate:\n\
+    \    spec:\n      activeDeadlineSeconds: 12\n      template:\n        spec:\n\
+    \          containers:\n            - name: busybox\n              image: busybox\n\
+    \              command: [\"/bin/sh\", \"-c\", \"date; echo Hello from the Kubernetes\
+    \ cluster\"]\n          restartPolicy: Never\nEOF\n"
+  verify:
+  - cmd: kubectl get cj time-limited-job -o jsonpath='{.spec.jobTemplate.spec.activeDeadlineSeconds}'
+    equals: '12'
+  - cmd: kubectl get cj time-limited-job -o jsonpath='{.spec.schedule}'
+    matches: ^(\*|\*/1) \* \* \* \*$
+  cleanup:
+  - kubectl delete cj time-limited-job --ignore-not-found
+- id: pod_design-50
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Keep only the last 2 successful and 1 failed runs of a CronJob
+  task: Keep only the last 2 successful and 1 failed runs of a CronJob
+  hints: []
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: batch/v1\nkind: CronJob\nmetadata:\n\
+    \  name: history-demo\nspec:\n  schedule: \"*/1 * * * *\"\n  successfulJobsHistoryLimit:\
+    \ 2\n  failedJobsHistoryLimit: 1\n  jobTemplate:\n    spec:\n      template:\n\
+    \        spec:\n          containers:\n            - name: busybox\n         \
+    \     image: busybox\n              command: [\"/bin/sh\", \"-c\", \"date\"]\n\
+    \          restartPolicy: Never\nEOF\n"
+  verify:
+  - cmd: kubectl get cj history-demo -o jsonpath='{.spec.successfulJobsHistoryLimit}'
+    equals: '2'
+  - cmd: kubectl get cj history-demo -o jsonpath='{.spec.failedJobsHistoryLimit}'
+    equals: '1'
+  cleanup:
+  - kubectl delete cj history-demo --ignore-not-found
+- id: pod_design-51
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a job from cronjob.
+  task: Create a job from cronjob.
+  hints: []
+  setup:
+  - kubectl create cronjob sample-cron-job --image=busybox --schedule="*/10 * * *
+    *" -- /bin/sh -c 'date'
+  solution:
+  - kubectl create job --from=cronjob/sample-cron-job sample-job
+  verify:
+  - cmd: kubectl get job sample-job -o jsonpath='{.metadata.ownerReferences[0].kind}{.spec.template.spec.containers[0].image}'
+    contains: busybox
+  cleanup:
+  - kubectl delete job sample-job --ignore-not-found
+  - kubectl delete cj sample-cron-job --ignore-not-found
+- id: pod_design-b00
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Blue/green deployment switch via Service selector
+  task: A Deployment 'web-blue' (nginx:1.27, 2 replicas, labels 'app=web' and 'version=blue')
+    and a Service 'web' selecting 'app=web,version=blue' already exist. Create a Deployment
+    'web-green' running 'nginx:1.28' with 2 replicas and pod labels 'app=web' and
+    'version=green'. Once 'web-green' is ready, update Service 'web' to select 'version=green'.
+  hints:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+  setup:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: web-blue\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n     \
+    \ app: web\n      version: blue\n  template:\n    metadata:\n      labels:\n \
+    \       app: web\n        version: blue\n    spec:\n      containers:\n      \
+    \  - name: nginx\n          image: nginx:1.27\n          ports:\n            -\
+    \ containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\n\
+    spec:\n  selector:\n    app: web\n    version: blue\n  ports:\n    - port: 80\n\
+    \      targetPort: 80\nEOF\n"
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: web-green\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n    \
+    \  app: web\n      version: green\n  template:\n    metadata:\n      labels:\n\
+    \        app: web\n        version: green\n    spec:\n      containers:\n    \
+    \    - name: nginx\n          image: nginx:1.28\n          ports:\n          \
+    \  - containerPort: 80\nEOF\n"
+  - kubectl rollout status deployment/web-green --timeout=120s
+  - kubectl patch svc web -p '{"spec":{"selector":{"app":"web","version":"green"}}}'
+  verify:
+  - cmd: kubectl get svc web -o jsonpath='{.spec.selector.version}'
+    equals: green
+  - cmd: kubectl get deploy web-green -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.28
+  - cmd: kubectl get deploy web-green -o jsonpath='{.status.readyReplicas}'
+    equals: '2'
+    timeout: 120
+  - cmd: kubectl get endpoints web -o jsonpath='{range .subsets[0].addresses[*]}{.targetRef.name}{"\n"}{end}'
+    count: 2
+    contains: web-green-
+    not_contains: web-blue-
+    timeout: 120
+  cleanup:
+  - kubectl delete svc web --ignore-not-found
+  - kubectl delete deploy web-blue web-green --ignore-not-found
+- id: pod_design-b01
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Canary deployment sharing a Service selector
+  task: A Deployment 'shop-stable' (4 replicas, labels 'app=shop' and 'track=stable')
+    and a Service 'shop' selecting 'app=shop' already exist. Create a canary Deployment
+    named 'shop-canary' running 'nginx:1.28' with pod labels 'app=shop' and 'track=canary',
+    scaled so the canary receives about 20% of the service's endpoints (1 of 5 pods).
+  hints:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+  - https://kubernetes.io/docs/concepts/services-networking/service/
+  setup:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: shop-stable\nspec:\n  replicas: 4\n  selector:\n    matchLabels:\n  \
+    \    app: shop\n      track: stable\n  template:\n    metadata:\n      labels:\n\
+    \        app: shop\n        track: stable\n    spec:\n      containers:\n    \
+    \    - name: nginx\n          image: nginx:1.27\n          ports:\n          \
+    \  - containerPort: 80\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name:\
+    \ shop\nspec:\n  selector:\n    app: shop\n  ports:\n    - port: 80\n      targetPort:\
+    \ 80\nEOF\n"
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: shop-canary\nspec:\n  replicas: 1\n  selector:\n    matchLabels:\n  \
+    \    app: shop\n      track: canary\n  template:\n    metadata:\n      labels:\n\
+    \        app: shop\n        track: canary\n    spec:\n      containers:\n    \
+    \    - name: nginx\n          image: nginx:1.28\n          ports:\n          \
+    \  - containerPort: 80\nEOF\n"
+  verify:
+  - cmd: kubectl get deploy shop-stable -o jsonpath='{.spec.replicas}'
+    equals: '4'
+  - cmd: kubectl get deploy shop-canary -o jsonpath='{.spec.replicas}'
+    equals: '1'
+  - cmd: kubectl get deploy shop-canary -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.28
+  - cmd: kubectl get deploy shop-canary -o jsonpath='{.spec.template.metadata.labels.track}'
+    equals: canary
+  - cmd: kubectl get endpoints shop -o jsonpath='{range .subsets[0].addresses[*]}{.targetRef.name}{"\n"}{end}'
+    count: 5
+    contains: shop-canary-
+    timeout: 120
+  cleanup:
+  - kubectl delete svc shop --ignore-not-found
+  - kubectl delete deploy shop-stable shop-canary --ignore-not-found
+- id: pod_design-b02
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: DaemonSet scheduled on all nodes including control-plane
+  task: Create a DaemonSet named 'node-agent' running image 'busybox' with command
+    'sleep 3600'. Add a toleration for 'node-role.kubernetes.io/control-plane' with
+    effect 'NoSchedule' so pods also run on the control-plane node.
+  hints:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/
+  - https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: DaemonSet\nmetadata:\n\
+    \  name: node-agent\nspec:\n  selector:\n    matchLabels:\n      app: node-agent\n\
+    \  template:\n    metadata:\n      labels:\n        app: node-agent\n    spec:\n\
+    \      tolerations:\n        - key: node-role.kubernetes.io/control-plane\n  \
+    \        operator: Exists\n          effect: NoSchedule\n      containers:\n \
+    \       - name: busybox\n          image: busybox\n          command: [\"sleep\"\
+    , \"3600\"]\nEOF\n"
+  verify:
+  - cmd: kubectl get ds node-agent -o jsonpath='{.spec.template.spec.containers[0].image}'
+    contains: busybox
+  - cmd: kubectl get ds node-agent -o jsonpath='{.spec.template.spec.tolerations[*].key}'
+    contains: node-role.kubernetes.io/control-plane
+  - cmd: test "$(kubectl get ds node-agent -o jsonpath='{.status.desiredNumberScheduled}')"
+      = "$(kubectl get nodes --no-headers | wc -l | tr -d ' ')"
+    timeout: 120
+  - cmd: test "$(kubectl get ds node-agent -o jsonpath='{.status.numberReady}')" =
+      "$(kubectl get nodes --no-headers | wc -l | tr -d ' ')"
+    timeout: 120
+  cleanup:
+  - kubectl delete ds node-agent --ignore-not-found
+- id: pod_design-b03
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: RollingUpdate strategy tuning, update, and rollback
+  task: 'A Deployment ''api'' with 4 replicas running ''nginx:1.27'' already exists.
+    Configure its RollingUpdate strategy with ''maxSurge: 1'' and ''maxUnavailable:
+    0'', update its image to ''nginx:1.28'', wait for the rollout to complete, and
+    then roll ''api'' back to the previous revision.'
+  hints:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-update-deployment
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment
+  setup:
+  - kubectl delete deploy api --ignore-not-found
+  - "kubectl apply -f - <<'EOF'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n\
+    \  name: api\nspec:\n  replicas: 4\n  selector:\n    matchLabels:\n      app:\
+    \ api\n  template:\n    metadata:\n      labels:\n        app: api\n    spec:\n\
+    \      containers:\n        - name: nginx\n          image: nginx:1.27\n     \
+    \     ports:\n            - containerPort: 80\nEOF\n"
+  solution:
+  - kubectl patch deploy api -p '{"spec":{"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxSurge":1,"maxUnavailable":0}}}}'
+  - kubectl set image deploy/api nginx=nginx:1.28
+  - kubectl rollout status deploy/api --timeout=120s
+  - kubectl rollout undo deploy/api
+  - kubectl rollout status deploy/api --timeout=120s
+  verify:
+  - cmd: kubectl get deploy api -o jsonpath='{.spec.strategy.rollingUpdate.maxSurge}'
+    equals: '1'
+  - cmd: kubectl get deploy api -o jsonpath='{.spec.strategy.rollingUpdate.maxUnavailable}'
+    equals: '0'
+  - cmd: kubectl get deploy api -o jsonpath='{.spec.template.spec.containers[0].image}'
+    equals: nginx:1.27
+  - cmd: kubectl get deploy api -o jsonpath='{.status.readyReplicas}'
+    equals: '4'
+    timeout: 120
+  - cmd: kubectl rollout history deploy/api
+    matches: (?m)^([3-9]|[1-9][0-9]+)\s
+  cleanup:
+  - kubectl delete deploy api --ignore-not-found
+- id: pod_design-g00
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Create a parallel Job with completions, backoffLimit, and activeDeadlineSeconds
+  task: 'Create a Job named ''pi'' running image ''busybox'' with command ''echo done'',
+    ''completions: 4'', ''parallelism: 2'', ''backoffLimit: 3'', and ''activeDeadlineSeconds:
+    120''.'
+  hints:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+  setup: []
+  solution:
+  - "kubectl apply -f - <<'EOF'\napiVersion: batch/v1\nkind: Job\nmetadata:\n  name:\
+    \ pi\nspec:\n  completions: 4\n  parallelism: 2\n  backoffLimit: 3\n  activeDeadlineSeconds:\
+    \ 120\n  template:\n    spec:\n      restartPolicy: Never\n      containers:\n\
+    \        - name: pi\n          image: busybox\n          command: [\"echo\", \"\
+    done\"]\nEOF\n"
+  verify:
+  - cmd: kubectl get job pi -o jsonpath='{.spec.completions}'
+    equals: '4'
+  - cmd: kubectl get job pi -o jsonpath='{.spec.parallelism}'
+    equals: '2'
+  - cmd: kubectl get job pi -o jsonpath='{.spec.backoffLimit}'
+    equals: '3'
+  - cmd: kubectl get job pi -o jsonpath='{.spec.activeDeadlineSeconds}'
+    equals: '120'
+  - cmd: kubectl get job pi -o jsonpath='{.status.succeeded}'
+    equals: '4'
+    timeout: 180
+  cleanup:
+  - kubectl delete job pi --ignore-not-found
+- id: pod_design-g01
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Build and save a container image from a Dockerfile
+  task: In the working directory, write a 'Dockerfile' based on 'busybox' that prints
+    'built' via CMD. Build it as image 'ckad/hello:v1' using podman or docker ('R=$(command
+    -v podman || command -v docker)'), and save the image archive to 'hello.tar' in
+    the working directory ('$R save -o hello.tar ckad/hello:v1').
+  hints:
+  - https://kubernetes.io/docs/concepts/containers/images/
+  setup: []
+  solution:
+  - 'cat > Dockerfile <<''EOF''
+
+    FROM busybox
+
+    CMD ["echo", "built"]
+
+    EOF
+
+    '
+  - 'R=$(command -v podman || command -v docker)
+
+    "$R" build -t ckad/hello:v1 .
+
+    "$R" save -o hello.tar ckad/hello:v1
+
+    '
+  verify:
+  - cmd: test -s hello.tar && echo ok
+    equals: ok
+  - cmd: tar -tf hello.tar
+    matches: (manifest\.json|index\.json)
+  cleanup:
+  - rm -f Dockerfile hello.tar
+  - 'R=$(command -v podman || command -v docker)
+
+    [ -n "$R" ] && "$R" rmi -f ckad/hello:v1 >/dev/null 2>&1 || true
+
+    '
+- id: pod_design-g02
+  domain: pod_design
+  domain_name: Pod Design
+  weight: 20
+  title: Scale a Deployment and set container resource requests
+  task: A Deployment named 'web' (image 'nginx', 2 replicas) already exists. Scale
+    'web' to 5 replicas, and set resource requests 'cpu=100m' and 'memory=64Mi' on
+    its container using 'kubectl set resources'.
+  hints:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+  setup:
+  - kubectl create deployment web --image=nginx --replicas=2 --dry-run=client -o yaml
+    | kubectl apply -f -
+  solution:
+  - kubectl scale deployment web --replicas=5
+  - kubectl set resources deployment web --requests=cpu=100m,memory=64Mi
+  verify:
+  - cmd: kubectl get deploy web -o jsonpath='{.spec.replicas}'
+    equals: '5'
+  - cmd: kubectl get deploy web -o jsonpath='{.spec.template.spec.containers[0].resources.requests.cpu}'
+    equals: 100m
+  - cmd: kubectl get deploy web -o jsonpath='{.spec.template.spec.containers[0].resources.requests.memory}'
+    equals: 64Mi
+  - cmd: kubectl get deploy web -o jsonpath='{.status.readyReplicas}'
+    equals: '5'
+    timeout: 120
+  cleanup:
+  - kubectl delete deploy web --ignore-not-found
