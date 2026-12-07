@@ -18,6 +18,12 @@ done
 if kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"; then
   log "Deleting kind cluster '${CLUSTER_NAME}'..."
   kind delete cluster --name "$CLUSTER_NAME"
+  shared="${CKAD_SHARED_KUBECONFIG-$HOME/.kube/config}"
+  if [[ -n "$shared" && -f "$shared" ]]; then
+    for cmd in delete-context delete-cluster delete-user; do
+      kubectl --kubeconfig "$shared" config "$cmd" "$KUBE_CTX" || true
+    done
+  fi
   log "Cluster deleted."
 else
   warn "Cluster '${CLUSTER_NAME}' not found. Nothing to clean up."
