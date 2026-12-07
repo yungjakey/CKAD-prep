@@ -7,7 +7,7 @@ HTTP_PORT="${CKAD_HTTP_PORT:-8080}"
 HTTPS_PORT="${CKAD_HTTPS_PORT:-8443}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# ckad keeps its own kubeconfig; ~/.kube/config and its current-context are never touched
+# kind uses the harness kubeconfig; setup also refreshes its entries in the shared file.
 export KUBECONFIG="${CKAD_KUBECONFIG:-$HOME/.kube/ckad-prep.yaml}"
 mkdir -p "$(dirname "$KUBECONFIG")"
 
@@ -47,6 +47,17 @@ else
   kind export kubeconfig --name "$CLUSTER_NAME" >/dev/null
   log "Waiting for the API server..."
   for _ in $(seq 60); do kubectl --context "$KUBE_CTX" get --raw /readyz >/dev/null 2>&1 && break; sleep 2; done
+fi
+
+shared="${CKAD_SHARED_KUBECONFIG-$HOME/.kube/config}"
+if [[ -n "$shared" ]]; then
+  for path in clusters.server clusters.certificate-authority-data users.client-certificate-data users.client-key-data; do
+    section=${path%%.*}
+    field=${path#*.}
+    value=$(kubectl --kubeconfig "$KUBECONFIG" config view --raw --minify --context "$KUBE_CTX" -o "jsonpath={.${section}[0].${section%s}.$field}")
+    kubectl --kubeconfig "$shared" config set "$section.$KUBE_CTX.$field" "$value"
+  done
+  kubectl --kubeconfig "$shared" config set-context "$KUBE_CTX" --cluster "$KUBE_CTX" --user "$KUBE_CTX"
 fi
 
 # verify the pinned cluster context

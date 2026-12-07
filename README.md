@@ -339,9 +339,10 @@ uv run ckad doctor               # prerequisites, cluster health, corpus lint
 
 `setup.sh` writes the cluster's credentials to its own kubeconfig,
 `~/.kube/ckad-prep.yaml` (`CKAD_KUBECONFIG` overrides), and ckad uses that path
-even before setup creates it. Your `~/.kube/config` and its current context stay
-untouched. Every `kubectl`/`helm` call in the scripts is pinned to
-`kind-${CKAD_CLUSTER_NAME:-ckad-prep}`. Rootless Podman: set
+even before setup creates it. Setup refreshes the kind entries in
+`~/.kube/config`; cleanup removes them after cluster deletion. Both preserve the
+current context. Override the shared path with `CKAD_SHARED_KUBECONFIG` or set it
+empty to disable updates. Cluster commands target `kind-${CKAD_CLUSTER_NAME:-ckad-prep}`. Rootless Podman: set
 `KIND_EXPERIMENTAL_PROVIDER=podman`. Ingress host ports default to
 `CKAD_HTTP_PORT=8080` and `CKAD_HTTPS_PORT=8443`.
 
